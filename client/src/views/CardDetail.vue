@@ -5,6 +5,7 @@ import { useCardsStore } from '@/stores/cards';
 import { useUIStore } from '@/stores/ui';
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue';
 import CommentList from '@/components/CommentList.vue';
+import AttachmentList from '@/components/AttachmentList.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -16,12 +17,15 @@ const cardId = Number(route.params.cardId);
 
 onMounted(() => {
   cardsStore.fetchCard(cardId);
+  cardsStore.fetchAttachments(cardId);
 });
 
 watch(
   () => route.params.cardId,
   (newId) => {
-    cardsStore.fetchCard(Number(newId));
+    const id = Number(newId);
+    cardsStore.fetchCard(id);
+    cardsStore.fetchAttachments(id);
   }
 );
 
@@ -84,6 +88,7 @@ function getStatusLabel(status: string) {
     </div>
 
     <CommentList :card-id="cardId" :comments="cardsStore.currentCard.comments || []" />
+    <AttachmentList :card-id="cardId" :attachments="cardsStore.attachments || []" />
   </div>
 
   <div v-else class="loading">Loading card...</div>

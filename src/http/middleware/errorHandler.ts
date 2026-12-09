@@ -15,6 +15,10 @@ export function errorHandler(err: Error, req: Request, res: Response, next: Next
     return res.status(400).json({ error: err.message });
   }
 
+  if (err.message.includes('not allowed')) {
+    return res.status(400).json({ error: err.message });
+  }
+
   if (err.message.includes('Access denied')) {
     return res.status(403).json({ error: err.message });
   }

@@ -1,13 +1,20 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '@/api/client';
-import type { Card, CardWithContent, CreateCardInput, UpdateCardInput } from '@shared/types';
+import type {
+  Card,
+  CardWithContent,
+  CreateCardInput,
+  UpdateCardInput,
+  Attachment,
+} from '@shared/types';
 
 export const useCardsStore = defineStore('cards', () => {
   const cards = ref<Card[]>([]);
   const currentCard = ref<CardWithContent | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
+  const attachments = ref<Attachment[]>([]);
 
   async function fetchCards(projectId: number) {
     loading.value = true;
@@ -107,6 +114,49 @@ export const useCardsStore = defineStore('cards', () => {
     }
   }
 
+  async function fetchAttachments(cardId: number) {
+    error.value = null;
+    try {
+      const response = await api.get<Attachment[]>(`/cards/${cardId}/attachments`);
+      attachments.value = response.data;
+    } catch (err) {
+      error.value = 'Failed to load attachments';
+      console.error(err);
+    }
+  }
+
+  async function uploadAttachment(cardId: number, file: File) {
+    error.value = null;
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await api.post<Attachment>(`/cards/${cardId}/attachments`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      attachments.value.push(response.data);
+      return response.data;
+    } catch (err) {
+      error.value = 'Failed to upload attachment';
+      console.error(err);
+      throw err;
+    }
+  }
+
+  async function deleteAttachment(cardId: number, attachmentId: number) {
+    error.value = null;
+    try {
+      await api.delete(`/cards/${cardId}/attachments/${attachmentId}`);
+      attachments.value = attachments.value.filter((a) => a.id !== attachmentId);
+      if (currentCard.value?.id === cardId) {
+        currentCard.value = { ...currentCard.value };
+      }
+    } catch (err) {
+      error.value = 'Failed to delete attachment';
+      console.error(err);
+      throw err;
+    }
+  }
+
   function clearCurrentCard() {
     currentCard.value = null;
   }
@@ -121,6 +171,7 @@ export const useCardsStore = defineStore('cards', () => {
   return {
     cards,
     currentCard,
+    attachments,
     loading,
     error,
     cardsByStatus,
@@ -130,6 +181,9 @@ export const useCardsStore = defineStore('cards', () => {
     updateCard,
     deleteCard,
     deleteComment,
+    fetchAttachments,
+    uploadAttachment,
+    deleteAttachment,
     clearCurrentCard,
   };
 });
