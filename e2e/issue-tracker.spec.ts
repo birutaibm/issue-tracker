@@ -384,4 +384,52 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
       updatedProjectCard.locator('.card-counts .count.todo:has-text("1 todo")')
     ).toBeVisible();
   });
+
+  test('edit card title and description from detail view', async ({ page }) => {
+    const uniqueTitle = `Edit Card Test ${Date.now()}`;
+    await page.click('button:has-text("New Project")');
+    await page.fill('input#title', 'Edit Test Project');
+    await page.click('button:has-text("Create")');
+    await expect(page.locator('text=Edit Test Project').first()).toBeVisible();
+
+    const projectCard = page.locator('.project-card', { hasText: 'Edit Test Project' });
+    await projectCard.locator('a:has-text("Open")').first().click();
+    await page.click('button:has-text("New Card")');
+    await page.fill('input#title', uniqueTitle);
+    await page.fill('textarea#content', 'Original description');
+    await page.click('button:has-text("Create")');
+
+    // Wait for card to appear and open detail
+    await expect(page.locator(`text=${uniqueTitle}`).first()).toBeVisible();
+    const cardItem = page.locator('.card-item', { hasText: uniqueTitle });
+    await cardItem.first().click();
+
+    // Verify card detail page
+    await expect(page.locator('h2:has-text("Original description")')).not.toBeVisible();
+    await expect(page.locator('h2:has-text("' + uniqueTitle + '")')).toBeVisible();
+
+    // Click "✏️ Editar" button
+    await page.click('button:has-text("✏️ Editar")');
+
+    // Verify modal opened with pre-filled values
+    await expect(page.locator('input#title')).toHaveValue(uniqueTitle);
+    const contentValue = await page.locator('textarea#content').evaluate((el) => el.value);
+    expect(contentValue).toContain('Original description');
+
+    // Change title and description
+    const newTitle = `${uniqueTitle} Updated`;
+    const newDescription = '# Updated Description\n\nThis content was edited via E2E test.';
+    await page.fill('input#title', newTitle);
+    await page.fill('textarea#content', newDescription);
+
+    // Save
+    await page.click('button:has-text("Save")');
+
+    // Modal should close and detail view should reflect new values without reload
+    await expect(page.locator('input#title')).not.toBeVisible();
+    await expect(page.locator('h2:has-text("' + newTitle + '")')).toBeVisible();
+    await expect(page.locator('text=Updated Description')).toBeVisible();
+    // Original description should be gone
+    await expect(page.locator('text=Original description')).not.toBeVisible();
+  });
 });

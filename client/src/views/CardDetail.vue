@@ -5,6 +5,7 @@ import { useCardsStore } from '@/stores/cards';
 import { useUIStore } from '@/stores/ui';
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue';
 import CommentList from '@/components/CommentList.vue';
+import CardForm from '@/components/CardForm.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -46,6 +47,10 @@ async function handleDeleteCard() {
   }
 }
 
+function handleEditCard() {
+  uiStore.openModal('editCard');
+}
+
 function getStatusLabel(status: string) {
   const labels: Record<string, string> = {
     todo: '📋 Todo',
@@ -71,6 +76,7 @@ function getStatusLabel(status: string) {
           <option value="in_progress">🔄 In Progress</option>
           <option value="done">✅ Done</option>
         </select>
+        <button class="btn btn-primary" @click="handleEditCard">✏️ Editar</button>
         <button class="btn btn-danger" @click="handleDeleteCard">Delete</button>
       </div>
     </div>
@@ -84,6 +90,13 @@ function getStatusLabel(status: string) {
     </div>
 
     <CommentList :card-id="cardId" :comments="cardsStore.currentCard.comments || []" />
+
+    <CardForm
+      v-if="uiStore.isModalOpen('editCard')"
+      :card="cardsStore.currentCard"
+      @close="uiStore.closeModal('editCard')"
+      @saved="uiStore.closeModal('editCard')"
+    />
   </div>
 
   <div v-else class="loading">Loading card...</div>
@@ -159,5 +172,14 @@ function getStatusLabel(status: string) {
 
 .btn-danger:hover {
   background: #b71c1c;
+}
+
+.btn-primary {
+  background: #42b883;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #36a070;
 }
 </style>
