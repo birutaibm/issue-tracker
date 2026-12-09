@@ -107,7 +107,7 @@ npm install
 npm run build
 
 # Run migrations
-npx knex migrate:latest --knexfile knexfile.ts
+NODE_OPTIONS="--import tsx" npx knex migrate:latest --knexfile knexfile.ts
 ```
 
 ## Usage with OpenCode
@@ -177,10 +177,10 @@ npm run build
 npm start
 
 # Run migrations
-npx knex migrate:latest --knexfile knexfile.ts
+NODE_OPTIONS="--import tsx" npx knex migrate:latest --knexfile knexfile.ts
 
 # Check migration status
-npx knex migrate:status --knexfile knexfile.ts
+NODE_OPTIONS="--import tsx" npx knex migrate:status --knexfile knexfile.ts
 
 # Lint code
 npm run lint
