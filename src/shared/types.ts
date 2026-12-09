@@ -74,3 +74,23 @@ export interface UpdateCardInput {
 export interface CreateCommentInput {
   content: string;
 }
+
+export interface Attachment {
+  id: number;
+  card_id: number;
+  filename: string;
+  original_filename: string;
+  mime_type: string;
+  size: number;
+  created_at: string;
+  download_url?: string;
+  content?: string | null;
+}
+
+export interface CreateAttachmentInput {
+  card_id: number;
+  filename: string;
+  original_filename: string;
+  mime_type: string;
+  size: number;
+}

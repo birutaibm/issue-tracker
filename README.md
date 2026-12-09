@@ -30,6 +30,8 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | `list_projects` | List all projects |
 | `list_cards` | List all cards in a project (requires `project_id`) |
 | `add_comment` | Add a comment to a card (requires `card_id`, `content`) |
+| `add_attachment` | Add an attachment to a card (requires `card_id`, `filename`, `content`) |
+| `list_attachments` | List attachments of a card (requires `card_id`) |
 
 ## HTTP API
 
@@ -47,6 +49,10 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | GET | `/api/cards/:id/comments` | List comments |
 | POST | `/api/cards/:id/comments` | Add comment |
 | DELETE | `/api/cards/:cardId/comments/:id` | Delete comment |
+| POST | `/api/cards/:id/attachments` | Upload attachment (multipart) |
+| GET | `/api/cards/:id/attachments` | List attachments |
+| GET | `/api/cards/:id/attachments/:attachmentId` | Serve/download attachment |
+| DELETE | `/api/cards/:id/attachments/:attachmentId` | Delete attachment (file + DB record) |
 | DELETE | `/api/projects/:id` | Delete project |
 | GET | `/api/projects/:projectSlug/assets/:cardSlug/:filename` | Serve image/file |
 
@@ -314,6 +320,41 @@ Comments are stored as markdown files in:
 ```
 projects/{project-slug}/cards/{card-slug}/comments/{comment-id}.md
 ```
+
+### Attachments
+
+Cards support attachments: files stored in the card's flat folder
+(`projects/{project-slug}/cards/{card-slug}/`) that can be referenced in
+markdown (images) or offered as download (documents, spreadsheets, PDFs, texts, etc.).
+
+Asset serving via HTTP already exists (`GET /api/projects/:projectSlug/assets/:cardSlug/:filename`)
+and the MarkdownRenderer already resolves relative paths (`./`, `../`) to that route.
+
+The attachment flow covers upload, tracking, listing and reading, both via the
+HTTP API/front-end and via MCP tools:
+
+- **Upload** — `POST /api/cards/:id/attachments` (multipart) and MCP tool `add_attachment`.
+  The file is saved physically in the card's flat folder and registered in the `attachments` table.
+- **List** — `GET /api/cards/:id/attachments` and MCP tool `list_attachments`.
+  Returns metadata (`id`, `filename`, `original_filename`, `mime_type`, `size`, `created_at`, `download_url`)
+  and, for text-based types, the file `content` for AI agent reading.
+- **Download / read** — `GET /api/cards/:id/attachments/:attachmentId` serves the file
+  with the matching `Content-Type`.
+- **Images in markdown** — referenced as `![alt](./nome.png)` are rendered by the
+  MarkdownRenderer (already supported).
+- **Non-image files** — shown as download links in the card's attachments list.
+- **Remove** — `DELETE /api/cards/:id/attachments/:attachmentId` removes the physical file and the DB record. Available via the HTTP API/front-end; there is **no MCP tool** to delete an individual attachment.
+- **Cascading removal** — deleting a card removes the card's folder (and therefore all attachments),
+  already implemented via `removeCardFiles`; attachment DB rows are removed by `ON DELETE CASCADE`.
+
+Allowed file types: images (`image/*`), video (`video/mp4`, `video/webm`, `video/ogg`),
+office/text (`text/*`, `application/pdf`, `application/json`, `application/msword`,
+`application/vnd.openxmlformats-officedocument.*`, `application/vnd.ms-excel`,
+`application/vnd.ms-powerpoint`, `application/xml`, `text/xml`). Other types (e.g. `.exe`, `.sh`, `.bat`)
+are rejected with `400`.
+
+Deleting an individual attachment is supported via the HTTP API and front-end only; there is no
+MCP tool for it (and none is planned for this version).
 
 ## License
 

@@ -384,4 +384,60 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
       updatedProjectCard.locator('.card-counts .count.todo:has-text("1 todo")')
     ).toBeVisible();
   });
+
+  test('attachment upload, list, and download', async ({ page }) => {
+    // Create project
+    await page.click('button:has-text("New Project")');
+    await page.fill('input#title', 'Attachment Test Project');
+    await page.click('button:has-text("Create")');
+    await expect(page.locator('text=Attachment Test Project').first()).toBeVisible();
+
+    const projectCard = page.locator('.project-card', {
+      hasText: 'Attachment Test Project',
+    });
+    await projectCard.locator('a:has-text("Open")').first().click();
+
+    // Create card with markdown referencing an image
+    await page.click('button:has-text("New Card")');
+    await page.fill('input#title', 'Attachment Card');
+    await page.fill(
+      'textarea#content',
+      '# Attachment Card\n\nHere is an image: ![Test Image](./test-image.png)'
+    );
+    await page.click('button:has-text("Create")');
+    await expect(page.locator('text=Attachment Card').first()).toBeVisible();
+
+    const cardItem = page.locator('.card-item', { hasText: 'Attachment Card' });
+    await cardItem.first().click();
+
+    // Upload an image
+    await page.setInputFiles('input[type=file]', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('fake-png-data'),
+    });
+    await page.click('button:has-text("Attach")');
+
+    // Verify attachment appears in list
+    await expect(page.locator('text=test-image.png').first()).toBeVisible();
+    await expect(page.locator('text=Attachments (1)')).toBeVisible();
+
+    // Verify image is rendered in markdown (img tag with asset API URL)
+    const img = page.locator('img[src*="/api/projects/"]').first();
+    await expect(img).toHaveAttribute('src', /\/api\/projects\/.*\/assets\/.*\/test-image\.png/);
+
+    // Upload a PDF
+    await page.setInputFiles('input[type=file]', {
+      name: 'document.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('fake-pdf-data'),
+    });
+    await page.click('button:has-text("Attach")');
+
+    // Verify PDF appears as download link
+    await expect(page.locator('text=document.pdf').first()).toBeVisible();
+    await expect(page.locator('text=Attachments (2)')).toBeVisible();
+    const downloadLink = page.locator('a:has-text("Download")').first();
+    await expect(downloadLink).toHaveAttribute('href', /\/api\/cards\/\d+\/attachments\/\d+/);
+  });
 });
