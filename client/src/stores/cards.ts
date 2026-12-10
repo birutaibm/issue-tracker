@@ -53,6 +53,26 @@ export const useCardsStore = defineStore('cards', () => {
     }
   }
 
+  async function createProvisionalCard(projectId: number): Promise<Card> {
+    loading.value = true;
+    error.value = null;
+    try {
+      const response = await api.post<Card>(`/projects/${projectId}/cards`, {
+        title: null,
+        description: '',
+        status: 'creating',
+      });
+      cards.value.push(response.data);
+      return response.data;
+    } catch (err) {
+      error.value = 'Failed to create provisional card';
+      console.error(err);
+      throw err;
+    } finally {
+      loading.value = false;
+    }
+  }
+
   async function updateCard(id: number, input: UpdateCardInput) {
     loading.value = true;
     error.value = null;
@@ -127,6 +147,7 @@ export const useCardsStore = defineStore('cards', () => {
     fetchCards,
     fetchCard,
     createCard,
+    createProvisionalCard,
     updateCard,
     deleteCard,
     deleteComment,

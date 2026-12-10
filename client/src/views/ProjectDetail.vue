@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { onMounted, watch, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '@/stores/projects';
 import { useCardsStore } from '@/stores/cards';
@@ -14,6 +14,7 @@ const cardsStore = useCardsStore();
 const uiStore = useUIStore();
 
 const projectId = Number(route.params.projectId);
+const provisionalCardId = ref<number | null>(null);
 
 onMounted(() => {
   projectsStore.fetchProject(projectId);
@@ -29,8 +30,14 @@ watch(
   }
 );
 
-function handleCreateCard() {
-  uiStore.openModal('createCard');
+async function handleCreateCard() {
+  try {
+    const card = await cardsStore.createProvisionalCard(projectId);
+    provisionalCardId.value = card.id;
+    uiStore.openModal('createCard');
+  } catch (err) {
+    console.error('Failed to create provisional card:', err);
+  }
 }
 
 function handleCardClick(cardId: number) {
@@ -86,6 +93,7 @@ async function handleDeleteProject() {
     <CardForm
       v-if="uiStore.isModalOpen('createCard')"
       :project-id="projectId"
+      :card-id="provisionalCardId"
       @close="uiStore.closeModal('createCard')"
       @saved="uiStore.closeModal('createCard')"
     />

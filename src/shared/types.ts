@@ -61,8 +61,9 @@ export interface UpdateProjectInput {
 }
 
 export interface CreateCardInput {
-  title: string;
+  title: string | null;
   description: string;
+  status?: CardStatus;
 }
 
 export interface UpdateCardInput {
