@@ -69,12 +69,20 @@ The server includes a persistence layer using **Knex.js + SQLite**:
 | Column | Type | Constraints |
 |--------|------|-------------|
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
-| `title` | TEXT | NOT NULL |
+| `title` | TEXT | NULLABLE for preliminary 'creating' cards |
 | `path` | TEXT | NOT NULL |
-| `status` | TEXT | NOT NULL, DEFAULT 'todo' ('todo', 'in_progress', 'done') |
+| `status` | TEXT | NOT NULL, DEFAULT 'todo' ('todo', 'in_progress', 'done', 'creating') |
 | `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) |
 | `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+Cards with status `creating` are preliminary cards created before the user
+fills in title/description. They use a temporary path until finalized, at which
+point the file, comments folder, and assets are moved to the final path.
+They are excluded from project card listings and from `cardCounts`, and are
+cleaned up automatically by the orphan card cleanup job once they exceed
+`ORPHAN_CARD_MAX_AGE_HOURS` (default 24h). The cleanup job runs on server
+initialization and then every `ORPHAN_CLEANUP_INTERVAL_MS` (default 1 hour).
 
 **`comments`**
 | Column | Type | Constraints |
@@ -224,6 +232,7 @@ issue-tracker-mcp/
 │   │   ├── projectService.ts # Project business logic
 │   │   ├── cardService.ts    # Card business logic
 │   │   ├── commentService.ts # Comment business logic
+│   │   ├── orphanCardCleanup.ts # Orphan 'creating' card cleanup job
 │   │   └── assetService.ts   # Asset serving
 │   ├── tools/                # MCP tool implementations
 │   │   ├── CardReader.ts     # Read card tool
@@ -241,6 +250,7 @@ issue-tracker-mcp/
 │   │   │   ├── 20261024000001_create_projects.ts
 │   │   │   ├── 20261024000002_create_cards.ts
 │   │   │   └── 20261024000003_create_comments.ts
+│   │   │   └── 20261210000004_add_creating_status_to_cards.ts
 │   │   └── models/
 │   │       ├── project.ts    # Project CRUD operations
 │   │       ├── card.ts       # Card CRUD operations
@@ -280,7 +290,7 @@ issue-tracker-mcp/
 
 The project includes comprehensive automated tests using **Jest** with **ts-jest**:
 
-- **183 unit/integration tests** covering all models, tools, and services
+- **196 unit/integration tests** covering all models, tools, and services
 - **14 E2E tests** (Playwright) covering critical user flows:
   - Create project → create card → add comment
   - Comment Markdown rendering (bold, inline code)

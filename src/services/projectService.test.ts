@@ -44,6 +44,25 @@ describe('Project Service', () => {
       expect(projects).toEqual([]);
     });
 
+    it('should exclude creating cards from cardCounts', async () => {
+      const project = await createProject('Test Project');
+      const { createCard } = await import('../services/cardService.js');
+
+      await createCard(project.id, null, '', 'creating');
+      await createCard(project.id, 'Card 1', 'Description 1');
+
+      const projects = await listProjects();
+      const found = projects.find((p) => p.id === project.id) as unknown as {
+        cardCounts: { todo: number; in_progress: number; done: number };
+      };
+
+      expect(found.cardCounts).toEqual({
+        todo: 1,
+        in_progress: 0,
+        done: 0,
+      });
+    });
+
     it('should return projects ordered by created_at desc', async () => {
       await createProject('First Project');
       await new Promise((r) => setTimeout(r, 1100));
@@ -124,6 +143,30 @@ describe('Project Service', () => {
     it('should return null for non-existent project', async () => {
       const project = await getProjectWithCards(999);
       expect(project).toBeNull();
+    });
+
+    it('should exclude creating cards from the cards list and cardCounts', async () => {
+      const project = await createProject('Test Project');
+      const { createCard } = await import('../services/cardService.js');
+
+      // Preliminary creating card (null title) - should be excluded
+      await createCard(project.id, null, '', 'creating');
+      await createCard(project.id, 'Card 1', 'Description 1');
+      await createCard(project.id, 'Card 2', 'Description 2');
+
+      const projectWithCards = await getProjectWithCards(project.id);
+
+      expect(projectWithCards).not.toBeNull();
+      expect(projectWithCards?.cards).toHaveLength(2);
+      expect((projectWithCards?.cards.map((c) => c.title) ?? []).sort()).toEqual([
+        'Card 1',
+        'Card 2',
+      ]);
+      expect(projectWithCards?.cardCounts).toEqual({
+        todo: 2,
+        in_progress: 0,
+        done: 0,
+      });
     });
   });
 

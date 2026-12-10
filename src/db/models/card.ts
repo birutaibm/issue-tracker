@@ -1,10 +1,10 @@
 import { getKnex } from '../client.js';
 
-export type CardStatus = 'todo' | 'in_progress' | 'done';
+export type CardStatus = 'todo' | 'in_progress' | 'done' | 'creating';
 
 export interface Card {
   id: number;
-  title: string;
+  title: string | null;
   path: string;
   status: CardStatus;
   project_id: number;
@@ -13,14 +13,14 @@ export interface Card {
 }
 
 export interface CreateCardInput {
-  title: string;
+  title: string | null;
   path: string;
   project_id: number;
   status?: CardStatus;
 }
 
 export interface UpdateCardInput {
-  title?: string;
+  title?: string | null;
   path?: string;
   status?: CardStatus;
   project_id?: number;
@@ -44,7 +44,7 @@ export async function getCardByPath(path: string): Promise<Card | undefined> {
 
 export async function listCards(projectId?: number): Promise<Card[]> {
   const knex = getKnex();
-  const query = knex('cards').orderBy('created_at', 'desc');
+  const query = knex('cards').orderBy('created_at', 'desc').whereNot({ status: 'creating' });
   if (projectId !== undefined) {
     query.where({ project_id: projectId });
   }

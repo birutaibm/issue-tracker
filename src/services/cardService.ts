@@ -1,6 +1,7 @@
 import { getKnex } from '../db/client.js';
 import type { Card, UpdateCardInput } from '../shared/types.js';
 import type { Card as DbCard } from '../db/models/card.js';
+import type { CardStatus } from '../shared/types.js';
 
 interface CardWithContent extends Card {
   content: string;
@@ -17,16 +18,18 @@ interface CardWithContent extends Card {
 
 export async function listCards(projectId: number): Promise<Card[]> {
   const knex = getKnex();
-  return knex('cards').where({ project_id: projectId }).orderBy('created_at', 'desc');
+  return knex('cards')
+    .where({ project_id: projectId })
+    .whereNot({ status: 'creating' })
+    .orderBy('created_at', 'desc');
 }
 
 export async function createCard(
   projectId: number,
-  title: string,
-  description: string
+  title: string | null,
+  description: string,
+  status: CardStatus = 'todo'
 ): Promise<Card> {
-  const { generateSlug, ensureUniqueSlug, writeCardFile, mountCardPath } =
-    await import('../services/FileSystem.js');
   const { getProjectById } = await import('./projectService.js');
 
   const project = await getProjectById(projectId);
@@ -34,24 +37,40 @@ export async function createCard(
     throw new Error(`Project with id ${projectId} not found`);
   }
 
-  const baseSlug = generateSlug(title);
-  const cardSlug = await ensureUniqueSlug(baseSlug, async (slug) => {
-    const existing = await getCardByPath(mountCardPath(project, slug));
-    return !!existing;
-  });
+  let cardPath: string;
+  let cardContent: string | null = null;
 
-  const cardPath = mountCardPath(project, cardSlug);
-  const cardContent = `# ${title}\n\n${description}`;
+  if (status !== 'creating') {
+    const { generateSlug, ensureUniqueSlug, mountCardPath } =
+      await import('../services/FileSystem.js');
 
+    const baseSlug = generateSlug(title ?? '');
+    const cardSlug = await ensureUniqueSlug(baseSlug, async (slug) => {
+      const existing = await getCardByPath(mountCardPath(project, slug));
+      return !!existing;
+    });
+
+    cardPath = mountCardPath(project, cardSlug);
+    cardContent = `# ${title ?? ''}\n\n${description}`;
+  } else {
+    // For 'creating' cards, path is NOT NULL in the database, so we use a
+    // temporary placeholder path. It will be replaced with the real slug
+    // when the card is finalized via updateCard().
+    cardPath = `projects/${project.path.split('/').pop()}/cards/temp-${Date.now()}.md`;
+  }
+
+  const { writeCardFile } = await import('../services/FileSystem.js');
   const knex = getKnex();
   const [card] = await knex.transaction(async (trx) => {
-    await writeCardFile(cardPath, cardContent);
+    if (cardPath && cardContent) {
+      await writeCardFile(cardPath, cardContent);
+    }
 
     const [c] = await trx('cards')
       .insert({
         title,
         path: cardPath,
-        status: 'todo',
+        status,
         project_id: projectId,
       })
       .returning('*');
@@ -82,7 +101,8 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
     await import('../services/FileSystem.js');
   const { listComments } = await import('./commentService.js');
 
-  const content = await readCardFile(card.path);
+  // A card in 'creating' status may not have a markdown file yet
+  const content = card.path ? await readCardFile(card.path) : '';
 
   const comments = await listComments(card.id);
   const commentsWithContent = [];
@@ -97,7 +117,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
   }
 
   // Extract slugs for asset serving
-  const pathParts = card.path.split('/');
+  const pathParts = card.path ? card.path.split('/') : [];
   const projectSlug = pathParts[1]; // projects/{projectSlug}/cards/{cardSlug}.md
   const cardSlug = pathParts[3]?.replace('.md', '');
 
@@ -124,10 +144,33 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
   const existing = await getCardById(id);
   if (!existing) return null;
 
-  const { writeCardFile } = await import('../services/FileSystem.js');
+  const { writeCardFile, moveCardFiles } = await import('../services/FileSystem.js');
+
+  // Compute the final path for a 'creating' card being finalized BEFORE the
+  // transaction. Reading the card table from a separate connection while a
+  // write transaction holds an exclusive SQLite lock would deadlock.
+  let cardPath = existing.path;
+  let pathChanged = false;
+  if (existing.status === 'creating' && dbUpdate.status === 'todo' && dbUpdate.title) {
+    const { generateSlug, ensureUniqueSlug, mountCardPath } =
+      await import('../services/FileSystem.js');
+    const { getProjectById } = await import('./projectService.js');
+
+    const project = await getProjectById(existing.project_id);
+    if (project) {
+      const baseSlug = generateSlug(dbUpdate.title as string);
+      const cardSlug = await ensureUniqueSlug(baseSlug, async (slug) => {
+        const existingCard = await getCardByPath(mountCardPath(project, slug));
+        return !!existingCard;
+      });
+      cardPath = mountCardPath(project, cardSlug);
+      dbUpdate.path = cardPath;
+      pathChanged = cardPath !== existing.path;
+    }
+  }
 
   await knex.transaction(async (trx) => {
-    // Atualiza o banco primeiro (título/status) para manter os metadados consistentes.
+    // Atualiza o banco primeiro (título/status/path) para manter os metadados consistentes.
     if (Object.keys(dbUpdate).length > 0) {
       const [updated] = await trx('cards').where({ id }).update(dbUpdate).returning('*');
       if (updated) {
@@ -136,10 +179,16 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
     }
 
     // Escreve o arquivo markdown dentro da transação. Se falhar, faz rollback de tudo.
-    if (content !== undefined) {
-      await writeCardFile(existing.path, content);
+    if (content !== undefined && cardPath) {
+      await writeCardFile(cardPath, content);
     }
   });
+
+  // Se o path mudou (card 'creating' finalizado), move fisicamente o arquivo
+  // .md, a pasta de comentários e anexos do caminho temporário para o novo.
+  if (pathChanged) {
+    await moveCardFiles(existing.path, cardPath);
+  }
 
   return existing || null;
 }

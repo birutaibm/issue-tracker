@@ -66,6 +66,24 @@ describe('Card Service', () => {
       expect(cards).toHaveLength(1);
       expect(cards[0].title).toBe('Project 1 Card');
     });
+
+    it('should not return cards with status creating', async () => {
+      await createCard(projectId, 'Visible Card', 'Desc');
+      // Create a preliminary 'creating' card directly with a null title
+      const knex = (await import('../db/client.js')).getKnex();
+      await knex('cards').insert({
+        title: null,
+        path: null,
+        status: 'creating',
+        project_id: projectId,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+
+      const cards = await listCards(projectId);
+      expect(cards).toHaveLength(1);
+      expect(cards[0].title).toBe('Visible Card');
+    });
   });
 
   describe('createCard', () => {
@@ -93,6 +111,28 @@ describe('Card Service', () => {
       await expect(createCard(999, 'Test Card', 'Desc')).rejects.toThrow(
         'Project with id 999 not found'
       );
+    });
+
+    it('should create a preliminary creating card with null title and no file', async () => {
+      const card = await createCard(projectId, null, '', 'creating');
+
+      expect(card).toMatchObject({
+        title: null,
+        status: 'creating',
+        project_id: projectId,
+      });
+      expect(card.id).toBeDefined();
+      // path is NOT NULL in the database — a temporary placeholder is used
+      expect(card.path).toBeDefined();
+      expect(card.path).not.toBeNull();
+
+      // Confirm the DB record really stores null title and a non-null path
+      const knex = (await import('../db/client.js')).getKnex();
+      const stored = await knex('cards').where({ id: card.id }).first();
+      expect(stored.title).toBeNull();
+      expect(stored.path).toBeDefined();
+      expect(stored.path).not.toBeNull();
+      expect(stored.status).toBe('creating');
     });
   });
 
@@ -190,6 +230,43 @@ describe('Card Service', () => {
       expect(updated).not.toBeNull();
       expect(updated?.id).toBe(card.id);
     });
+
+    it('should finalize a creating card with title, content and status todo', async () => {
+      const card = await createCard(projectId, null, '', 'creating');
+      expect(card.status).toBe('creating');
+      expect(card.title).toBeNull();
+
+      const updated = await updateCard(card.id, {
+        title: 'Final Title',
+        content: '# Final Title\n\nFinal content',
+        status: 'todo',
+      });
+
+      expect(updated).not.toBeNull();
+      expect(updated?.status).toBe('todo');
+      expect(updated?.title).toBe('Final Title');
+      expect(updated?.path).toBeDefined();
+      expect(updated?.path).toContain('final-title');
+
+      // The markdown file should have been written
+      const cardWithContent = await getCardWithContent(card.id);
+      expect(cardWithContent?.content).toBe('# Final Title\n\nFinal content');
+      expect(cardWithContent?.slug).toBe('final-title');
+    });
+
+    it('should not finalize a creating card when status is not todo', async () => {
+      const card = await createCard(projectId, null, '', 'creating');
+      const updated = await updateCard(card.id, {
+        title: 'Only Title',
+        status: 'in_progress',
+      });
+
+      expect(updated?.status).toBe('in_progress');
+      expect(updated?.title).toBe('Only Title');
+      // Path stays as the temporary placeholder because it was not finalized to 'todo'
+      expect(updated?.path).toBeDefined();
+      expect(updated?.path).not.toBeNull();
+    });
   });
 
   describe('deleteCard', () => {
@@ -231,6 +308,19 @@ describe('Card Service', () => {
     it('should return false for non-existent card', async () => {
       const deleted = await deleteCard(999);
       expect(deleted).toBe(false);
+    });
+
+    it('should delete a preliminary creating card with null title', async () => {
+      const card = await createCard(projectId, null, '', 'creating');
+      expect(card.title).toBeNull();
+      // path is NOT NULL in the database — a temporary placeholder is used
+      expect(card.path).toBeDefined();
+
+      const deleted = await deleteCard(card.id);
+      expect(deleted).toBe(true);
+
+      const found = await getCardById(card.id);
+      expect(found).toBeNull();
     });
   });
 });

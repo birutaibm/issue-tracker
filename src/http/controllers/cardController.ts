@@ -8,7 +8,7 @@ import {
 } from '../../services/cardService.js';
 import type { CardStatus, UpdateCardInput } from '../../shared/types.js';
 
-const CARD_STATUSES: CardStatus[] = ['todo', 'in_progress', 'done'];
+const CARD_STATUSES: CardStatus[] = ['todo', 'in_progress', 'done', 'creating'];
 
 export const listByProject = asyncHandler(async (req, res) => {
   const projectId = Number(req.params.projectId);
@@ -18,11 +18,19 @@ export const listByProject = asyncHandler(async (req, res) => {
 
 export const create = asyncHandler(async (req, res) => {
   const projectId = Number(req.params.projectId);
-  const { title, description } = req.body;
+  const { title, description, status } = req.body;
+  const cardStatus: CardStatus = status === 'creating' ? 'creating' : 'todo';
+
+  // A 'creating' card is preliminary: title may be null and no markdown file is written yet.
+  if (cardStatus === 'creating') {
+    const card = await createCard(projectId, title ?? null, description ?? '', 'creating');
+    return res.status(201).json(card);
+  }
+
   if (!title || !description) {
     return res.status(400).json({ error: 'Title and description are required' });
   }
-  const card = await createCard(projectId, title, description);
+  const card = await createCard(projectId, title, description, 'todo');
   res.status(201).json(card);
 });
 

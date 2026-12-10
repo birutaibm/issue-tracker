@@ -6,13 +6,18 @@ interface ProjectWithCards extends Project {
   cardCounts: { todo: number; in_progress: number; done: number };
 }
 
+// Cards in 'creating' status are preliminary and must not be visible
+// in project listings nor counted in cardCounts.
+
 export async function listProjects(): Promise<Project[]> {
   const knex = getKnex();
   const projects = await knex('projects').orderBy('created_at', 'desc');
 
-  // Get card counts for each project
+  // Get card counts for each project (exclude 'creating' cards)
   for (const project of projects) {
-    const cards = await knex('cards').where({ project_id: project.id });
+    const cards = await knex('cards')
+      .where({ project_id: project.id })
+      .whereNot('status', 'creating');
     project.cardCounts = cards.reduce(
       (acc, card) => {
         acc[card.status]++;
@@ -57,7 +62,10 @@ export async function getProjectWithCards(id: number): Promise<ProjectWithCards 
   const project = await knex('projects').where({ id }).first();
   if (!project) return null;
 
-  const cards = await knex('cards').where({ project_id: id }).orderBy('created_at', 'desc');
+  const cards = await knex('cards')
+    .where({ project_id: id })
+    .whereNot('status', 'creating')
+    .orderBy('created_at', 'desc');
 
   const cardCounts = cards.reduce(
     (acc, card) => {
