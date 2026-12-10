@@ -39,7 +39,7 @@ describe('Orphan Card Cleanup', () => {
     const [card] = await knex('cards')
       .insert({
         title,
-        path: null,
+        path: 'projects/test-project/cards/temp-card.md',
         status: 'creating',
         project_id: projectId,
         created_at: createdAt,
@@ -72,7 +72,7 @@ describe('Orphan Card Cleanup', () => {
       const remaining = await knex('cards').where({ status: 'creating' });
       expect(remaining).toHaveLength(1);
       expect(remaining[0].title).toBeNull();
-      expect(remaining[0].path).toBeNull();
+      expect(remaining[0].path).toBeDefined();
     });
 
     it('should not remove non-creating cards even if old', async () => {

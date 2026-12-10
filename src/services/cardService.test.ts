@@ -73,7 +73,7 @@ describe('Card Service', () => {
       const knex = (await import('../db/client.js')).getKnex();
       await knex('cards').insert({
         title: null,
-        path: null,
+        path: 'projects/test-project/cards/temp-card.md',
         status: 'creating',
         project_id: projectId,
         created_at: new Date().toISOString(),
