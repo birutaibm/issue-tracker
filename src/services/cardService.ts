@@ -37,13 +37,13 @@ export async function createCard(
     throw new Error(`Project with id ${projectId} not found`);
   }
 
+  const { generateSlug, ensureUniqueSlug, mountCardPath, writeCardFile } =
+    await import('../services/FileSystem.js');
+
   let cardPath: string;
-  let cardContent: string | null = null;
+  let cardContent: string = '';
 
   if (status !== 'creating') {
-    const { generateSlug, ensureUniqueSlug, mountCardPath } =
-      await import('../services/FileSystem.js');
-
     const baseSlug = generateSlug(title ?? '');
     const cardSlug = await ensureUniqueSlug(baseSlug, async (slug) => {
       const existing = await getCardByPath(mountCardPath(project, slug));
@@ -56,15 +56,12 @@ export async function createCard(
     // For 'creating' cards, path is NOT NULL in the database, so we use a
     // temporary placeholder path. It will be replaced with the real slug
     // when the card is finalized via updateCard().
-    cardPath = `projects/${project.path.split('/').pop()}/cards/temp-${Date.now()}.md`;
+    cardPath = mountCardPath(project, `temp-${Date.now()}.md`);
   }
 
-  const { writeCardFile } = await import('../services/FileSystem.js');
   const knex = getKnex();
   const [card] = await knex.transaction(async (trx) => {
-    if (cardPath && cardContent) {
-      await writeCardFile(cardPath, cardContent);
-    }
+    await writeCardFile(cardPath, cardContent);
 
     const [c] = await trx('cards')
       .insert({
@@ -101,8 +98,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
     await import('../services/FileSystem.js');
   const { listComments } = await import('./commentService.js');
 
-  // A card in 'creating' status may not have a markdown file yet
-  const content = card.path ? await readCardFile(card.path) : '';
+  const content = await readCardFile(card.path);
 
   const comments = await listComments(card.id);
   const commentsWithContent = [];
@@ -117,7 +113,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
   }
 
   // Extract slugs for asset serving
-  const pathParts = card.path ? card.path.split('/') : [];
+  const pathParts = card.path.split('/');
   const projectSlug = pathParts[1]; // projects/{projectSlug}/cards/{cardSlug}.md
   const cardSlug = pathParts[3]?.replace('.md', '');
 
@@ -170,6 +166,12 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
   }
 
   await knex.transaction(async (trx) => {
+    // Se o path mudou (card 'creating' finalizado), move fisicamente o arquivo
+    // .md, a pasta de comentários e anexos do caminho temporário para o novo.
+    if (pathChanged) {
+      await moveCardFiles(existing.path, cardPath);
+    }
+
     // Atualiza o banco primeiro (título/status/path) para manter os metadados consistentes.
     if (Object.keys(dbUpdate).length > 0) {
       const [updated] = await trx('cards').where({ id }).update(dbUpdate).returning('*');
@@ -183,12 +185,6 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
       await writeCardFile(cardPath, content);
     }
   });
-
-  // Se o path mudou (card 'creating' finalizado), move fisicamente o arquivo
-  // .md, a pasta de comentários e anexos do caminho temporário para o novo.
-  if (pathChanged) {
-    await moveCardFiles(existing.path, cardPath);
-  }
 
   return existing || null;
 }

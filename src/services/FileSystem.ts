@@ -84,12 +84,11 @@ export async function readCardFile(cardPath: string): Promise<string> {
   return content;
 }
 
-export function getCommentsDir(cardPath: string | null): string {
-  if (!cardPath) return '';
+export function getCommentsDir(cardPath: string): string {
   return cardPath.replace(/\.md$/, '') + '/comments';
 }
 
-export async function ensureCommentsDir(cardPath: string | null): Promise<string> {
+export async function ensureCommentsDir(cardPath: string): Promise<string> {
   const baseDir = getBaseDir();
   const commentsDir = getCommentsDir(cardPath);
   const fullPath = resolve(baseDir, commentsDir);
@@ -98,11 +97,10 @@ export async function ensureCommentsDir(cardPath: string | null): Promise<string
 }
 
 export async function writeCommentFile(
-  cardPath: string | null,
+  cardPath: string,
   commentId: number | string,
   content: string
 ): Promise<void> {
-  if (!cardPath) return;
   const commentsDir = await ensureCommentsDir(cardPath);
   const commentPath = join(commentsDir, `${commentId}.md`);
   const fullPath = validatePath(commentPath);
@@ -130,8 +128,7 @@ export function mountCommentPath(card: Card, comment: Comment) {
   return join(getCommentsDir(card.path), `${comment.id}.md`);
 }
 
-export function getCardAssetsDir(cardPath: string | null): string {
-  if (!cardPath) return '';
+export function getCardAssetsDir(cardPath: string): string {
   return cardPath.replace(/\.md$/, '');
 }
 
@@ -149,8 +146,7 @@ export async function removeDirectory(dirPath: string): Promise<void> {
   await fs.rm(fullPath, { recursive: true, force: true });
 }
 
-export async function removeCardFiles(cardPath: string | null): Promise<void> {
-  if (!cardPath) return;
+export async function removeCardFiles(cardPath: string): Promise<void> {
   await removeFile(cardPath);
   await removeDirectory(getCardAssetsDir(cardPath));
 }
