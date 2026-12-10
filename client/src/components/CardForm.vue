@@ -36,7 +36,7 @@ if (isEditing && props.card) {
 }
 
 async function handleSubmit() {
-  if (!title.value.trim() && !isProvisional) {
+  if (!title.value.trim()) {
     error.value = 'Title is required';
     return;
   }
@@ -48,7 +48,7 @@ async function handleSubmit() {
     if (isProvisional) {
       // Finalize a provisional card: PATCH with title, content and status 'todo'
       await cardsStore.updateCard(props.cardId!, {
-        title: title.value.trim() || null,
+        title: title.value.trim(),
         content: content.value,
         status: 'todo',
       });
