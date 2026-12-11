@@ -151,6 +151,27 @@ export async function removeCardFiles(cardPath: string): Promise<void> {
   await removeDirectory(getCardAssetsDir(cardPath));
 }
 
+export async function moveCardFiles(oldPath: string, newPath: string): Promise<void> {
+  if (!oldPath || !newPath || oldPath === newPath) return;
+
+  const oldFullPath = validatePath(oldPath);
+  const newFullPath = validatePath(newPath);
+
+  // Renomeia o próprio arquivo .md do card
+  await fs.mkdir(join(newFullPath, '..'), { recursive: true });
+  await fs.rename(oldFullPath, newFullPath);
+
+  // Renomeia o diretório pai do card (que contém a pasta comments/ e anexos)
+  const oldCardDir = join(oldFullPath, '..');
+  const newCardDir = join(newFullPath, '..');
+  try {
+    await fs.access(oldCardDir);
+    await fs.rename(oldCardDir, newCardDir);
+  } catch {
+    // Diretório pai pode não existir (ex: card criado sem arquivo anterior)
+  }
+}
+
 export async function removeProjectFiles(projectPath: string): Promise<void> {
   await removeDirectory(projectPath);
 }

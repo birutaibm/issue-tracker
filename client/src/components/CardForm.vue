@@ -5,6 +5,7 @@ import type { CreateCardInput } from '@shared/types';
 
 interface Props {
   projectId: number;
+  cardId?: number;
   card?: {
     id: number;
     title: string;
@@ -26,6 +27,7 @@ const content = ref('');
 const loading = ref(false);
 const error = ref<string | null>(null);
 
+const isProvisional = !!props.cardId;
 const isEditing = !!props.card;
 
 if (isEditing && props.card) {
@@ -43,7 +45,14 @@ async function handleSubmit() {
   error.value = null;
 
   try {
-    if (isEditing && props.card) {
+    if (isProvisional) {
+      // Finalize a provisional card: PATCH with title, content and status 'todo'
+      await cardsStore.updateCard(props.cardId!, {
+        title: title.value.trim(),
+        content: content.value,
+        status: 'todo',
+      });
+    } else if (isEditing && props.card) {
       await cardsStore.updateCard(props.card.id, {
         title: title.value.trim(),
         content: content.value,
@@ -56,10 +65,22 @@ async function handleSubmit() {
     }
     emit('saved');
   } catch {
-    error.value = isEditing ? 'Failed to update card' : 'Failed to create card';
+    error.value = isProvisional
+      ? 'Failed to create card'
+      : isEditing
+        ? 'Failed to update card'
+        : 'Failed to create card';
   } finally {
     loading.value = false;
   }
+}
+
+async function handleCancel() {
+  if (isProvisional) {
+    // Delete the provisional card
+    await cardsStore.deleteCard(props.cardId!);
+  }
+  emit('close');
 }
 </script>
 
@@ -67,7 +88,7 @@ async function handleSubmit() {
   <div class="modal-overlay" @click="emit('close')">
     <div class="modal modal-large" @click.stop>
       <div class="modal-header">
-        <h3>{{ isEditing ? 'Edit Card' : 'Create Card' }}</h3>
+        <h3>{{ isProvisional ? 'Create Card' : isEditing ? 'Edit Card' : 'Create Card' }}</h3>
         <button class="modal-close" @click="emit('close')">×</button>
       </div>
       <div class="modal-body">
@@ -94,7 +115,7 @@ async function handleSubmit() {
         <p v-if="error" class="error">{{ error }}</p>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" @click="emit('close')" :disabled="loading">Cancel</button>
+        <button class="btn btn-secondary" @click="handleCancel" :disabled="loading">Cancel</button>
         <button class="btn btn-primary" @click="handleSubmit" :disabled="loading">
           {{ loading ? 'Saving...' : isEditing ? 'Save' : 'Create' }}
         </button>

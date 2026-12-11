@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { ensureBaseDir } from './services/FileSystem.js';
+import { startOrphanCardCleanup } from './services/orphanCardCleanup.js';
 import { getTool, listTools } from './tools/index.js';
 import { createExpressApp } from './http/index.js';
 
@@ -30,6 +31,9 @@ const mcpTransport = new StreamableHTTPServerTransport({
 
 async function main() {
   await ensureBaseDir();
+
+  // Start the orphan card cleanup job (runs on init + periodic interval)
+  startOrphanCardCleanup();
 
   // Connect MCP server to HTTP transport
   await mcpServer.connect(mcpTransport);

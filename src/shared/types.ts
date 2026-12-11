@@ -38,7 +38,7 @@ export interface CardWithContent extends Card {
   slug?: string;
 }
 
-export type CardStatus = 'todo' | 'in_progress' | 'done';
+export type CardStatus = 'todo' | 'in_progress' | 'done' | 'creating';
 
 export interface Comment {
   id: number;
@@ -61,8 +61,9 @@ export interface UpdateProjectInput {
 }
 
 export interface CreateCardInput {
-  title: string;
+  title: string | null;
   description: string;
+  status?: CardStatus;
 }
 
 export interface UpdateCardInput {
