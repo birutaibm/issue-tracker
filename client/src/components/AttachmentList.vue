@@ -114,9 +114,13 @@ async function handleDeleteAttachment(attachment: Attachment) {
             :href="attachment.download_url"
             target="_blank"
             rel="noopener noreferrer"
-            class="btn btn-small btn-outline"
+            class="image-thumbnail-link"
           >
-            Ver imagem
+            <img
+              :src="attachment.download_url"
+              :alt="attachment.original_filename"
+              class="image-thumbnail"
+            />
           </a>
           <a v-else :href="attachment.download_url" class="btn btn-small btn-outline"> Baixar </a>
           <button
@@ -230,6 +234,27 @@ async function handleDeleteAttachment(attachment: Attachment) {
   display: flex;
   gap: 0.5rem;
   flex-shrink: 0;
+}
+
+.image-thumbnail-link {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #ddd;
+  background: #fafafa;
+}
+
+.image-thumbnail {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.image-thumbnail-link:hover {
+  border-color: #42b883;
 }
 
 .add-attachment {
