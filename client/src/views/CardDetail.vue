@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/ui';
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue';
 import CommentList from '@/components/CommentList.vue';
 import CardForm from '@/components/CardForm.vue';
+import AttachmentList from '@/components/AttachmentList.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,12 +18,15 @@ const cardId = Number(route.params.cardId);
 
 onMounted(() => {
   cardsStore.fetchCard(cardId);
+  cardsStore.fetchAttachments(cardId);
 });
 
 watch(
   () => route.params.cardId,
   (newId) => {
-    cardsStore.fetchCard(Number(newId));
+    const id = Number(newId);
+    cardsStore.fetchCard(id);
+    cardsStore.fetchAttachments(id);
   }
 );
 
@@ -35,7 +39,7 @@ async function handleDeleteCard() {
   if (!card) return;
 
   const confirmed = window.confirm(
-    `Delete card "${card.title}" and all of its comments? This cannot be undone.`
+    `Delete card "${card.title}" and all of its comments and attachments? This cannot be undone.`
   );
   if (!confirmed) return;
 
@@ -88,6 +92,8 @@ function getStatusLabel(status: string) {
         :card-slug="cardsStore.currentCard.slug || ''"
       />
     </div>
+
+    <AttachmentList :card-id="cardId" :attachments="cardsStore.attachments" />
 
     <CommentList :card-id="cardId" :comments="cardsStore.currentCard.comments || []" />
 

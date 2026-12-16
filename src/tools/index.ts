@@ -4,6 +4,8 @@ import cardCreator from './CardCreator.js';
 import projectLister from './ProjectLister.js';
 import cardLister from './CardLister.js';
 import commentAdder from './CommentAdder.js';
+import attachmentAdder from './AttachmentAdder.js';
+import attachmentLister from './AttachmentLister.js';
 import { z } from 'zod';
 
 type ZodSchema = z.ZodRawShape | z.ZodObject<z.ZodRawShape>;
@@ -27,6 +29,8 @@ const tools: Record<string, Tool> = {
   list_projects: projectLister,
   list_cards: cardLister,
   add_comment: commentAdder,
+  add_attachment: attachmentAdder,
+  list_attachments: attachmentLister,
 };
 
 export function getTool(name: string): Tool {
