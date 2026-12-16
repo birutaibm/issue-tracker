@@ -103,6 +103,7 @@ async function handleDeleteAttachment(attachment: Attachment) {
         </div>
         <div class="attachment-info">
           <div class="attachment-name">{{ attachment.original_filename }}</div>
+          <div class="attachment-saved-name">./{{ attachment.filename }}</div>
           <div class="attachment-meta">
             {{ formatSize(attachment.size) }} · {{ formatDate(attachment.created_at) }}
           </div>
@@ -204,6 +205,16 @@ async function handleDeleteAttachment(attachment: Attachment) {
 .attachment-name {
   font-weight: 500;
   color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-saved-name {
+  font-size: 0.75rem;
+  color: #666;
+  font-family: monospace;
+  margin-top: 0.125rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

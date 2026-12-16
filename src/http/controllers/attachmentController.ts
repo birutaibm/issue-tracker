@@ -45,11 +45,21 @@ export const serve = asyncHandler(async (req, res) => {
     return res.status(404).json({ error: 'Attachment not found' });
   }
 
+  const isImage = String(result.mimeType).startsWith('image/');
+
   res.setHeader('Content-Type', result.mimeType);
-  res.setHeader(
-    'Content-Disposition',
-    `attachment; filename="${encodeURIComponent(result.originalFilename)}"`
-  );
+  if (isImage) {
+    // Inline permite exibir a imagem diretamente no navegador (<img src="...">)
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodeURIComponent(result.originalFilename)}"`
+    );
+  } else {
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${encodeURIComponent(result.originalFilename)}"`
+    );
+  }
   res.sendFile(result.path);
 });
 
