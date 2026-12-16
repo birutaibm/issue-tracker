@@ -128,8 +128,8 @@ export async function listAttachmentsByCardId(cardId: number): Promise<Attachmen
   for (const attachment of attachments) {
     const entry: Attachment = { ...attachment };
 
-    // Monta download URL usando a rota de assets (mesma pasta do card)
-    entry.download_url = `/api/projects/${cardId}/attachments/${attachment.id}`;
+    // Monta download URL usando a rota de attachments do card
+    entry.download_url = `/api/cards/${cardId}/attachments/${attachment.id}`;
 
     // Para tipos de texto, lê o conteúdo do arquivo
     if (isTextMimeType(attachment.mime_type) && card) {
