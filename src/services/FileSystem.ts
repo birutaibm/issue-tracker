@@ -161,14 +161,15 @@ export async function moveCardFiles(oldPath: string, newPath: string): Promise<v
   await fs.mkdir(join(newFullPath, '..'), { recursive: true });
   await fs.rename(oldFullPath, newFullPath);
 
-  // Renomeia o diretório pai do card (que contém a pasta comments/ e anexos)
-  const oldCardDir = join(oldFullPath, '..');
-  const newCardDir = join(newFullPath, '..');
+  // Move o diretório de anexos do card (sem a extensão .md) para o novo local
+  const oldCardDir = resolve(getBaseDir(), getAttachmentDir(oldPath));
+  const newCardDir = resolve(getBaseDir(), getAttachmentDir(newPath));
   try {
     await fs.access(oldCardDir);
+    await fs.mkdir(newCardDir, { recursive: true });
     await fs.rename(oldCardDir, newCardDir);
   } catch {
-    // Diretório pai pode não existir (ex: card criado sem arquivo anterior)
+    // Diretório de anexos pode não existir (ex: card sem anexos)
   }
 }
 
