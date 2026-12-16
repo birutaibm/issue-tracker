@@ -22,6 +22,7 @@ export const upload = asyncHandler(async (req, res) => {
       file.originalname,
       file.mimetype
     );
+    attachment.download_url = `/api/cards/${cardId}/attachments/${attachment.id}`;
     return res.status(201).json(attachment);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
