@@ -122,7 +122,15 @@ async function handleDeleteAttachment(attachment: Attachment) {
               class="image-thumbnail"
             />
           </a>
-          <a v-else :href="attachment.download_url" class="btn btn-small btn-outline"> Baixar </a>
+          <a
+            v-else
+            :href="attachment.download_url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-small btn-outline"
+          >
+            Baixar
+          </a>
           <button
             v-if="props.editable"
             class="btn btn-small btn-danger"
