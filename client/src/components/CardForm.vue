@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted, watch, computed } from 'vue';
 import { useCardsStore } from '@/stores/cards';
-import type { CreateCardInput } from '@shared/types';
+import type { CreateCardInput, Attachment } from '@shared/types';
+import AttachmentList from './AttachmentList.vue';
 
 interface Props {
   projectId: number;
@@ -30,10 +31,26 @@ const error = ref<string | null>(null);
 const isProvisional = !!props.cardId;
 const isEditing = !!props.card;
 
+const cardId = computed(() => {
+  if (isEditing && props.card) return props.card.id;
+  if (isProvisional) return props.cardId;
+  return undefined;
+});
+
 if (isEditing && props.card) {
   title.value = props.card.title;
   content.value = props.card.content;
 }
+
+onMounted(() => {
+  if (cardId.value) {
+    cardsStore.fetchAttachments(cardId.value);
+  }
+});
+
+watch(cardId, (newId) => {
+  if (newId) cardsStore.fetchAttachments(newId);
+});
 
 async function handleSubmit() {
   if (!title.value.trim()) {
@@ -113,6 +130,8 @@ async function handleCancel() {
           ></textarea>
         </div>
         <p v-if="error" class="error">{{ error }}</p>
+
+        <AttachmentList :card-id="cardId" :attachments="cardsStore.attachments" :editable="true" />
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" @click="handleCancel" :disabled="loading">Cancel</button>

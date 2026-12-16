@@ -30,6 +30,8 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | `list_projects` | List all projects |
 | `list_cards` | List all cards in a project (requires `project_id`) |
 | `add_comment` | Add a comment to a card (requires `card_id`, `content`) |
+| `add_attachment` | Add an attachment to a card (requires `card_id`, `filename`, `content`) |
+| `list_attachments` | List attachments of a card (requires `card_id`) |
 
 ## HTTP API
 
@@ -47,6 +49,10 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | GET | `/api/cards/:id/comments` | List comments |
 | POST | `/api/cards/:id/comments` | Add comment |
 | DELETE | `/api/cards/:cardId/comments/:id` | Delete comment |
+| POST | `/api/cards/:id/attachments` | Upload an attachment (multipart, field `file`) |
+| GET | `/api/cards/:id/attachments` | List attachments of a card |
+| GET | `/api/cards/:id/attachments/:attachmentId` | Serve/download an attachment file |
+| DELETE | `/api/cards/:id/attachments/:attachmentId` | Delete an attachment (front-end only) |
 | DELETE | `/api/projects/:id` | Delete project |
 | GET | `/api/projects/:projectSlug/assets/:cardSlug/:filename` | Serve image/file |
 
@@ -324,6 +330,27 @@ Comments are stored as markdown files in:
 ```
 projects/{project-slug}/cards/{card-slug}/comments/{comment-id}.md
 ```
+
+### Attachments
+
+Attachments are stored as files in the card's directory (same folder as the `.md` file):
+```
+projects/{project-slug}/cards/{card-slug}/{filename}
+```
+
+Attachment metadata is stored in the `attachments` database table:
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `card_id` | INTEGER | NOT NULL, FK REFERENCES cards(id) ON DELETE CASCADE |
+| `filename` | TEXT | NOT NULL (nome armazenado no filesystem) |
+| `original_filename` | TEXT | NOT NULL (nome original do upload) |
+| `mime_type` | TEXT | NOT NULL |
+| `size` | INTEGER | NOT NULL (bytes) |
+| `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+Allowed MIME types: images (`image/*`), video (`video/mp4`, `video/webm`, `video/ogg`), text/office (`text/plain`, `text/markdown`, `text/csv`, `text/html`, `text/xml`, `application/pdf`, `application/json`, `application/javascript`, `application/xml`, `application/msword`, `application/vnd.openxmlformats-officedocument.*`, `application/vnd.ms-excel`, `application/vnd.ms-powerpoint`).
 
 ## License
 

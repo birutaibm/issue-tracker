@@ -198,6 +198,7 @@ export async function deleteCard(id: number): Promise<boolean> {
 
   await knex.transaction(async (trx) => {
     await trx('comments').where({ card_id: id }).delete();
+    await trx('attachments').where({ card_id: id }).delete();
     await trx('cards').where({ id }).delete();
     await removeCardFiles(card.path);
   });
