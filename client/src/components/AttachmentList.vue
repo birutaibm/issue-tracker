@@ -12,7 +12,6 @@ interface Props {
 const props = defineProps<Props>();
 const cardsStore = useCardsStore();
 
-const newFile = ref<File | null>(null);
 const uploading = ref(false);
 
 function getFileIcon(mimeType: string): string {
@@ -60,7 +59,6 @@ async function handleFileSelected(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
 
-  newFile.value = null;
   input.value = '';
 
   uploading.value = true;
@@ -92,7 +90,7 @@ async function handleDeleteAttachment(attachment: Attachment) {
     v-if="(props.attachments && props.attachments.length > 0) || props.editable"
   >
     <h3 class="attachment-title">
-      {{ props.editable ? 'Anexos' : 'Anexos' }}
+      Anexos
       <span class="attachment-count">{{ props.attachments.length }}</span>
     </h3>
 
@@ -147,7 +145,6 @@ async function handleDeleteAttachment(attachment: Attachment) {
         <span>📎 Anexar arquivo</span>
         <input
           type="file"
-          ref="fileInput"
           @change="handleFileSelected"
           :disabled="uploading"
           class="hidden-file-input"

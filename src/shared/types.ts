@@ -84,7 +84,7 @@ export interface Attachment {
   mime_type: string;
   size: number;
   created_at: string;
-  download_url?: string;
+  download_url: string;
   content?: string | null;
 }
 
