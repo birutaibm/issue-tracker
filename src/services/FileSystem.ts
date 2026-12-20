@@ -161,17 +161,65 @@ export async function moveCardFiles(oldPath: string, newPath: string): Promise<v
   await fs.mkdir(join(newFullPath, '..'), { recursive: true });
   await fs.rename(oldFullPath, newFullPath);
 
-  // Renomeia o diretório pai do card (que contém a pasta comments/ e anexos)
-  const oldCardDir = join(oldFullPath, '..');
-  const newCardDir = join(newFullPath, '..');
+  // Move o diretório de anexos do card (sem a extensão .md) para o novo local
+  const oldCardDir = resolve(getBaseDir(), getAttachmentDir(oldPath));
+  const newCardDir = resolve(getBaseDir(), getAttachmentDir(newPath));
   try {
     await fs.access(oldCardDir);
+    await fs.mkdir(newCardDir, { recursive: true });
     await fs.rename(oldCardDir, newCardDir);
   } catch {
-    // Diretório pai pode não existir (ex: card criado sem arquivo anterior)
+    // Diretório de anexos pode não existir (ex: card sem anexos)
   }
 }
 
 export async function removeProjectFiles(projectPath: string): Promise<void> {
   await removeDirectory(projectPath);
+}
+
+export function getAttachmentDir(cardPath: string): string {
+  return cardPath.replace(/\.md$/, '');
+}
+
+export async function writeAttachmentFile(
+  cardPath: string,
+  filename: string,
+  buffer: Buffer
+): Promise<string> {
+  const attachmentDir = getAttachmentDir(cardPath);
+  const fullDir = resolve(getBaseDir(), attachmentDir);
+  await fs.mkdir(fullDir, { recursive: true });
+
+  const filePath = join(attachmentDir, filename);
+  const fullPath = validatePath(filePath);
+  await fs.writeFile(fullPath, buffer);
+  return filePath;
+}
+
+export async function readAttachmentFile(cardPath: string, filename: string): Promise<Blob> {
+  const attachmentDir = getAttachmentDir(cardPath);
+  const filePath = join(attachmentDir, filename);
+  const fullPath = validatePath(filePath);
+  const buffer = await fs.readFile(fullPath);
+  return new Blob([buffer]);
+}
+
+export function getAttachmentPath(cardPath: string, filename: string): string {
+  const attachmentDir = getAttachmentDir(cardPath);
+  const filePath = join(attachmentDir, filename);
+  return validatePath(filePath);
+}
+
+export async function attachmentFileExists(cardPath: string, filename: string): Promise<boolean> {
+  try {
+    await fs.access(getAttachmentPath(cardPath, filename));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function removeAttachmentFile(cardPath: string, filename: string): Promise<void> {
+  const filePath = join(getAttachmentDir(cardPath), filename);
+  await removeFile(filePath);
 }
