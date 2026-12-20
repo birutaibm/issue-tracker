@@ -18,7 +18,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'rm -f "$HOME/issue-tracker/.data/database.sqlite" dist/db/migrations/*.d.ts dist/db/migrations/*.d.ts.map dist/db/migrations/20261208000004_create_attachments.* dist/db/migrations/20261211000005_create_attachments.* && npx knex migrate:latest --knexfile knexfile.e2e.cjs && npm run start',
+    command: './scripts/setup-e2e.sh && npm run start',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
