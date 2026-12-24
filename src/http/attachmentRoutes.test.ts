@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
-import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createExpressApp } from './index.js';
 import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
 import {
@@ -22,8 +21,7 @@ describe('Attachment HTTP routes', () => {
     await setupTestEnvironment();
     await setupTestDatabase();
 
-    const transport = {} as unknown as StreamableHTTPServerTransport;
-    const app = createExpressApp(transport);
+    const app = createExpressApp();
 
     server = app.listen(0);
     await new Promise<void>((resolve) => {

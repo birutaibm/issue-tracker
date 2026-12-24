@@ -3,8 +3,8 @@ import { join, resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { requestLogger, errorHandler } from './middleware/errorHandler.js';
 import router from './router.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { createSession, destroySession, getSession, type McpSession } from '../session.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -23,89 +23,80 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   );
 }
 
-export function createExpressApp(mcpTransport: StreamableHTTPServerTransport) {
+function getSessionIdFromRequest(req: express.Request): string | undefined {
+  const headerSessionId = req.headers['mcp-session-id'];
+  if (headerSessionId) {
+    return Array.isArray(headerSessionId) ? headerSessionId[0] : headerSessionId;
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE_NAME];
+}
+
+function setSessionCookie(res: express.Response, sessionId: string): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${sessionId}; Path=/mcp; HttpOnly; SameSite=Lax`
+  );
+}
+
+function injectSessionId(req: express.Request, sessionId: string): void {
+  req.headers['mcp-session-id'] = sessionId;
+  (req as { rawHeaders?: string[] }).rawHeaders?.push('mcp-session-id', sessionId);
+}
+
+export function createExpressApp() {
   const app = express();
 
   app.use(express.json());
   app.use(requestLogger);
 
-  // Add error handler to transport
-  mcpTransport.onerror = (error: Error) => {
-    console.error('[MCP] Transport error:', error);
-    console.error('[MCP] Transport error stack:', error.stack);
-  };
-
-  // MCP endpoint - stateful Streamable HTTP transport with session cookie support
-  app.post('/mcp', (req, res) => {
+  // MCP endpoint - stateful Streamable HTTP transport with session cookie support.
+  // Each initialize creates a new McpServer + StreamableHTTPServerTransport
+  // (isolated per session). The sessionId is referenced in the sessions map.
+  app.post('/mcp', async (req, res) => {
     console.error('[MCP] POST /mcp request received', {
       headers: req.headers,
       body: req.body,
     });
 
-    // Extract session ID from cookie if not in header
-    const cookies = parseCookies(req.headers.cookie);
-    if (!req.headers['mcp-session-id'] && cookies[SESSION_COOKIE_NAME]) {
-      // Set on both Express req.headers and raw IncomingMessage
-      req.headers['mcp-session-id'] = cookies[SESSION_COOKIE_NAME];
-      (req as { rawHeaders?: string[] }).rawHeaders?.push(
-        'mcp-session-id',
-        cookies[SESSION_COOKIE_NAME]
-      );
-      console.error('[MCP] Using session ID from cookie:', cookies[SESSION_COOKIE_NAME]);
+    const sessionIdFromReq = getSessionIdFromRequest(req);
+    const isInit = isInitializeRequest(req.body);
+
+    let session: McpSession | undefined;
+    let sessionId: string;
+
+    if (isInit) {
+      // Cada initialize inicia uma nova sessão isolada com seu próprio
+      // McpServer e StreamableHTTPServerTransport.
+      sessionId = crypto.randomUUID();
+      session = createSession(sessionId);
+      console.error('[MCP] New session created:', sessionId);
+    } else {
+      sessionId = sessionIdFromReq!;
+      session = getSession(sessionId);
+      if (!session) {
+        console.error('[MCP] Session not found:', sessionId);
+        res.status(404).json({ error: 'Session not found' });
+        return;
+      }
     }
 
-    // Capture session ID from response headers via setHeader so it can be
-    // forwarded to the client as a session cookie.
+    injectSessionId(req, sessionId);
+
+    // Captura o header mcp-session-id definido pelo transporte na resposta
+    // para repassá-lo como cookie Set-Cookie ao cliente.
     const originalSetHeader = res.setHeader.bind(res);
     res.setHeader = (name: string, value: string | number | readonly string[]) => {
       if (name.toLowerCase() === 'mcp-session-id') {
-        const sessionId = Array.isArray(value) ? value[0] : value;
-        res.setHeader(
-          'Set-Cookie',
-          `${SESSION_COOKIE_NAME}=${sessionId}; Path=/mcp; HttpOnly; SameSite=Lax`
-        );
-        console.error('[MCP] Set session cookie:', sessionId);
+        const sid = Array.isArray(value) ? value[0] : value;
+        setSessionCookie(res, String(sid));
+        console.error('[MCP] Set session cookie:', sid);
       }
       return originalSetHeader(name, value);
     };
 
-    // In stateful mode the transport can only be initialized once. When a
-    // client re-sends `initialize` (e.g. on a new connection without a
-    // persisted session cookie) the SDK rejects it with "Server already
-    // initialized". Instead of erroring, resume the existing session so the
-    // client can continue.
-    if (
-      mcpTransport.sessionId !== undefined &&
-      req.body &&
-      typeof req.body === 'object' &&
-      !Array.isArray(req.body) &&
-      isInitializeRequest(req.body)
-    ) {
-      console.error(
-        '[MCP] Re-initialization requested; resuming existing session:',
-        mcpTransport.sessionId
-      );
-      res.setHeader('mcp-session-id', mcpTransport.sessionId);
-      res.status(200).json({
-        jsonrpc: '2.0',
-        id: (req.body as { id?: unknown }).id ?? null,
-        result: {
-          protocolVersion: '2025-11-25',
-          capabilities: {
-            tools: {},
-            resources: {},
-          },
-          serverInfo: {
-            name: 'issue-tracker-mcp',
-            version: '1.0.0',
-          },
-        },
-      });
-      return;
-    }
-
     try {
-      mcpTransport.handleRequest(req, res, req.body);
+      await session.transport.handleRequest(req, res, req.body);
     } catch (error) {
       console.error('[MCP] POST /mcp handler error:', error);
       console.error(
@@ -123,19 +114,23 @@ export function createExpressApp(mcpTransport: StreamableHTTPServerTransport) {
       headers: req.headers,
     });
 
-    // Also support session ID from cookie for GET (SSE)
-    const cookies = parseCookies(req.headers.cookie);
-    if (!req.headers['mcp-session-id'] && cookies[SESSION_COOKIE_NAME]) {
-      req.headers['mcp-session-id'] = cookies[SESSION_COOKIE_NAME];
-      (req as { rawHeaders?: string[] }).rawHeaders?.push(
-        'mcp-session-id',
-        cookies[SESSION_COOKIE_NAME]
-      );
-      console.error('[MCP] Using session ID from cookie for GET:', cookies[SESSION_COOKIE_NAME]);
+    const sessionId = getSessionIdFromRequest(req);
+    if (!sessionId) {
+      res.status(400).json({ error: 'Missing session id' });
+      return;
     }
 
+    const session = getSession(sessionId);
+    if (!session) {
+      console.error('[MCP] Session not found for GET:', sessionId);
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    injectSessionId(req, sessionId);
+
     try {
-      mcpTransport.handleRequest(req, res);
+      session.transport.handleRequest(req, res);
     } catch (error) {
       console.error('[MCP] GET /mcp handler error:', error);
       console.error(
@@ -146,6 +141,24 @@ export function createExpressApp(mcpTransport: StreamableHTTPServerTransport) {
         res.status(500).json({ error: 'Internal server error' });
       }
     }
+  });
+
+  // DESCARTA a sessão correspondente ao sessionId informado (header ou cookie).
+  app.delete('/mcp', async (req, res) => {
+    const sessionId = getSessionIdFromRequest(req);
+    if (!sessionId) {
+      res.status(400).json({ error: 'Missing session id' });
+      return;
+    }
+
+    const destroyed = destroySession(sessionId);
+    if (!destroyed) {
+      res.status(404).json({ error: 'Session not found' });
+      return;
+    }
+
+    console.error('[MCP] Session deleted:', sessionId);
+    res.status(204).end();
   });
 
   // MCP health check

@@ -6,7 +6,11 @@ test.describe('E2E - Attachments', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  async function createProjectAndCard(page: import('@playwright/test').Page, projectTitle: string, cardTitle: string) {
+  async function createProjectAndCard(
+    page: import('@playwright/test').Page,
+    projectTitle: string,
+    cardTitle: string
+  ) {
     // Create project
     await page.click('button:has-text("New Project")');
     await page.fill('input#title', projectTitle);
@@ -34,7 +38,9 @@ test.describe('E2E - Attachments', () => {
     await expect(page.locator('h2:has-text("' + cardTitle + '")')).toBeVisible();
   }
 
-  test('upload a text attachment via card edit form and view it in card detail', async ({ page }) => {
+  test('upload a text attachment via card edit form and view it in card detail', async ({
+    page,
+  }) => {
     const projectTitle = `Attachment Project ${Date.now()}`;
     const cardTitle = 'Card with Attachment';
 
@@ -144,9 +150,9 @@ test.describe('E2E - Attachments', () => {
     });
 
     // Attachment present inside the edit modal
-    await expect(
-      page.locator('.attachment-name').filter({ hasText: 'to-delete.txt' })
-    ).toHaveCount(2); // one in the read-only list behind the modal, one in the edit modal
+    await expect(page.locator('.attachment-name').filter({ hasText: 'to-delete.txt' })).toHaveCount(
+      2
+    ); // one in the read-only list behind the modal, one in the edit modal
 
     // Confirm deletion dialog and click delete inside the modal
     await page.evaluate(() => {
@@ -156,8 +162,8 @@ test.describe('E2E - Attachments', () => {
     await page.click('button:has-text("Excluir")');
 
     // Attachment removed from the modal's list
-    await expect(
-      page.locator('.attachment-name').filter({ hasText: 'to-delete.txt' })
-    ).toHaveCount(0);
+    await expect(page.locator('.attachment-name').filter({ hasText: 'to-delete.txt' })).toHaveCount(
+      0
+    );
   });
 });

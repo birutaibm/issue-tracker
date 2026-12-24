@@ -178,6 +178,21 @@ npm start
 The Vue frontend will be available at `http://localhost:3000` (serves static files from `dist/client/`).
 The MCP endpoint is available at `http://localhost:3000/mcp` (stateful Streamable HTTP transport with cookie-based session persistence).
 
+### MCP sessions
+
+Each `initialize` request to `POST /mcp` creates a **new, isolated session** with its own `sessionId`, `McpServer`, and `StreamableHTTPServerTransport`. The `sessionId` is returned in the `mcp-session-id` response header and also set as a `Set-Cookie` cookie (`mcp-session-id=<id>; Path=/mcp; HttpOnly; SameSite=Lax`) so clients (e.g. OpenCode) can persist the session automatically.
+
+Subsequent MCP requests (`tools/list`, `tools/call`, etc.) must include the `mcp-session-id` header or cookie to route to the correct session.
+
+A `DELETE /mcp` request with the `mcp-session-id` header or cookie discards the corresponding session, closing its transport and server. After deletion, any further request using that `sessionId` returns `404 Session not found`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/mcp` | MCP JSON-RPC endpoint. `initialize` creates a new isolated session. |
+| GET | `/mcp` | MCP SSE stream for an existing session (requires `mcp-session-id`). |
+| DELETE | `/mcp` | Discards a session (requires `mcp-session-id` header or cookie). Returns `204`. |
+| GET | `/mcp/health` | Health check: `{ status: 'ok', transport: 'streamable-http', mode: 'stateful' }`. |
+
 ## Development
 
 ```bash
