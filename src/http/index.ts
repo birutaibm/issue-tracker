@@ -150,7 +150,9 @@ export function createExpressApp() {
     };
 
     try {
+      console.error('[MCP] Calling handleRequest for session:', sessionId);
       await session.transport.handleRequest(req, res, req.body);
+      console.error('[MCP] handleRequest completed for session:', sessionId);
     } catch (error) {
       console.error('[MCP] POST /mcp handler error:', error);
       console.error(
