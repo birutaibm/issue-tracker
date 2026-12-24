@@ -62,6 +62,18 @@ function isServerDiscoverRequest(body: unknown): boolean {
   return b.method === 'server/discover';
 }
 
+/**
+ * Detecta se o corpo JSON-RPC é uma notificação (sem 'id').
+ * Notificações não exigem resposta conforme o spec MCP Streamable HTTP.
+ */
+function isJsonRpcNotification(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return false;
+  }
+  const b = body as { id?: unknown };
+  return !('id' in b);
+}
+
 export function createExpressApp() {
   const app = express();
 
@@ -72,18 +84,7 @@ export function createExpressApp() {
   // Each initialize creates a new McpServer + StreamableHTTPServerTransport
   // (isolated per session). The sessionId is referenced in the sessions map.
   app.post('/mcp', async (req, res) => {
-    console.error('[MCP] POST /mcp request received', {
-      headers: req.headers,
-      body: req.body,
-    });
-
     const sessionIdFromReq = getSessionIdFromRequest(req);
-    console.error(
-      '[MCP] Session ID from request:',
-      sessionIdFromReq,
-      'Cookie:',
-      req.headers.cookie
-    );
     const isInit = isInitializeRequest(req.body);
     const isServerDiscover = isServerDiscoverRequest(req.body);
 
@@ -95,11 +96,9 @@ export function createExpressApp() {
       // McpServer e StreamableHTTPServerTransport.
       sessionId = crypto.randomUUID();
       session = createSession(sessionId);
-      console.error('[MCP] New session created:', sessionId);
     } else if (!sessionIdFromReq && isServerDiscover) {
       // server/discover pode ser enviado sem sessionId (MCP Streamable HTTP spec).
       // Responde com as capacidades do servidor sem criar uma sessão.
-      console.error('[MCP] Server discover request without session');
       res.status(200).json({
         jsonrpc: '2.0',
         id: (req.body as { id?: unknown }).id ?? null,
@@ -117,22 +116,11 @@ export function createExpressApp() {
       return;
     } else {
       sessionId = sessionIdFromReq!;
-      const sessionFromMap = sessions.get(sessionId);
-      console.error(
-        '[MCP] Direct Map lookup:',
-        sessionId,
-        'found:',
-        !!sessionFromMap,
-        'Map size:',
-        sessions.size,
-        'keys:',
-        Array.from(sessions.keys())
-      );
-      if (!sessionFromMap) {
+      session = sessions.get(sessionId);
+      if (!session) {
         res.status(404).json({ error: 'Session not found' });
         return;
       }
-      session = sessionFromMap;
     }
 
     injectSessionId(req, sessionId);
@@ -144,38 +132,19 @@ export function createExpressApp() {
       if (name.toLowerCase() === 'mcp-session-id') {
         const sid = Array.isArray(value) ? value[0] : value;
         setSessionCookie(res, String(sid));
-        console.error('[MCP] Set session cookie:', sid);
       }
       return originalSetHeader(name, value);
     };
 
     try {
-      console.error('[MCP] Calling handleRequest for session:', sessionId);
       await session.transport.handleRequest(req, res, req.body);
-      console.error(
-        '[MCP] handleRequest completed for session:',
-        sessionId,
-        'headersSent:',
-        res.headersSent,
-        'statusCode:',
-        res.statusCode
-      );
       // Notificações JSON-RPC (sem 'id') podem receber 404 do transporte do SDK
       // no modo stateful. Conforme o spec MCP Streamable HTTP, notificações não
       // exigem resposta; devolvemos 204 No Content para evitar 404.
-      if (
-        res.headersSent &&
-        res.statusCode === 404 &&
-        req.body &&
-        typeof req.body === 'object' &&
-        !Array.isArray(req.body) &&
-        !('id' in req.body)
-      ) {
+      if (res.headersSent && res.statusCode === 404 && isJsonRpcNotification(req.body)) {
         res.status(204).end();
-        console.error('[MCP] Sent 204 No Content for notification on session:', sessionId);
       } else if (!res.headersSent) {
         res.status(204).end();
-        console.error('[MCP] Sent 204 No Content after handleRequest for session:', sessionId);
       }
     } catch (error) {
       console.error('[MCP] POST /mcp handler error:', error);
@@ -190,10 +159,6 @@ export function createExpressApp() {
   });
 
   app.get('/mcp', (req, res) => {
-    console.error('[MCP] GET /mcp request received', {
-      headers: req.headers,
-    });
-
     const sessionId = getSessionIdFromRequest(req);
     if (!sessionId) {
       res.status(400).json({ error: 'Missing session id' });
@@ -202,7 +167,6 @@ export function createExpressApp() {
 
     const session = getSession(sessionId);
     if (!session) {
-      console.error('[MCP] Session not found for GET:', sessionId);
       res.status(404).json({ error: 'Session not found' });
       return;
     }
@@ -237,7 +201,6 @@ export function createExpressApp() {
       return;
     }
 
-    console.error('[MCP] Session deleted:', sessionId);
     res.status(204).end();
   });
 
