@@ -118,6 +118,18 @@ export function createExpressApp() {
       sessionId = sessionIdFromReq!;
       session = sessions.get(sessionId);
       if (!session) {
+        console.error(
+          '[MCP] Session not found:',
+          sessionId,
+          'Method:',
+          (req.body as { method?: unknown })?.method,
+          'Map size:',
+          sessions.size,
+          'Cookie:',
+          req.headers.cookie,
+          'Header:',
+          req.headers['mcp-session-id']
+        );
         res.status(404).json({ error: 'Session not found' });
         return;
       }
