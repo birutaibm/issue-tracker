@@ -4,7 +4,13 @@ import { fileURLToPath } from 'url';
 import { requestLogger, errorHandler } from './middleware/errorHandler.js';
 import router from './router.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { createSession, destroySession, getSession, type McpSession } from '../session.js';
+import {
+  createSession,
+  destroySession,
+  getSession,
+  sessions,
+  type McpSession,
+} from '../session.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -107,7 +113,12 @@ export function createExpressApp() {
       sessionId = sessionIdFromReq!;
       session = getSession(sessionId);
       if (!session) {
-        console.error('[MCP] Session not found:', sessionId);
+        console.error(
+          '[MCP] Session not found:',
+          sessionId,
+          'Available sessions:',
+          Array.from(sessions.keys())
+        );
         res.status(404).json({ error: 'Session not found' });
         return;
       }
