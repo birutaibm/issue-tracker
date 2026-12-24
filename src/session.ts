@@ -45,12 +45,9 @@ export function createSession(sessionId?: string): McpSession {
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => id,
   });
-  // connect() é assíncrono. Usamos void para não bloquear a criação da sessão
-  // enquanto a conexão com o transport está em andamento. A sessão já é
-  // registrada no mapa imediatamente, pois o SDK garante que o transporte
-  // estará pronto para atender requisições após connect().
   void server.connect(transport);
   sessions.set(id, { server, transport });
+  console.error('[MCP] Session registered in map:', id, 'Total sessions:', sessions.size);
   return { server, transport };
 }
 
@@ -77,5 +74,14 @@ export function destroySession(sessionId: string): boolean {
  * Retorna a sessão associada a um sessionId, ou undefined se não existir.
  */
 export function getSession(sessionId: string): McpSession | undefined {
-  return sessions.get(sessionId);
+  const session = sessions.get(sessionId);
+  if (!session) {
+    console.error(
+      '[MCP] getSession not found:',
+      sessionId,
+      'Available sessions:',
+      Array.from(sessions.keys())
+    );
+  }
+  return session;
 }
