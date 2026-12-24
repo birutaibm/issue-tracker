@@ -44,6 +44,18 @@ function injectSessionId(req: express.Request, sessionId: string): void {
   (req as { rawHeaders?: string[] }).rawHeaders?.push('mcp-session-id', sessionId);
 }
 
+/**
+ * Detecta se o corpo JSON-RPC é uma requisição server/discover.
+ * Este método do MCP Streamable HTTP pode ser enviado sem mcp-session-id.
+ */
+function isServerDiscoverRequest(body: unknown): boolean {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return false;
+  }
+  const b = body as { method?: unknown };
+  return b.method === 'server/discover';
+}
+
 export function createExpressApp() {
   const app = express();
 
@@ -61,6 +73,7 @@ export function createExpressApp() {
 
     const sessionIdFromReq = getSessionIdFromRequest(req);
     const isInit = isInitializeRequest(req.body);
+    const isServerDiscover = isServerDiscoverRequest(req.body);
 
     let session: McpSession | undefined;
     let sessionId: string;
@@ -71,6 +84,25 @@ export function createExpressApp() {
       sessionId = crypto.randomUUID();
       session = createSession(sessionId);
       console.error('[MCP] New session created:', sessionId);
+    } else if (!sessionIdFromReq && isServerDiscover) {
+      // server/discover pode ser enviado sem sessionId (MCP Streamable HTTP spec).
+      // Responde com as capacidades do servidor sem criar uma sessão.
+      console.error('[MCP] Server discover request without session');
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: (req.body as { id?: unknown }).id ?? null,
+        result: {
+          capabilities: {
+            tools: {},
+            resources: {},
+          },
+          serverInfo: {
+            name: 'issue-tracker-mcp',
+            version: '1.0.0',
+          },
+        },
+      });
+      return;
     } else {
       sessionId = sessionIdFromReq!;
       session = getSession(sessionId);
