@@ -160,7 +160,20 @@ export function createExpressApp() {
         'statusCode:',
         res.statusCode
       );
-      if (!res.headersSent) {
+      // Notificações JSON-RPC (sem 'id') podem receber 404 do transporte do SDK
+      // no modo stateful. Conforme o spec MCP Streamable HTTP, notificações não
+      // exigem resposta; devolvemos 204 No Content para evitar 404.
+      if (
+        res.headersSent &&
+        res.statusCode === 404 &&
+        req.body &&
+        typeof req.body === 'object' &&
+        !Array.isArray(req.body) &&
+        !('id' in req.body)
+      ) {
+        res.status(204).end();
+        console.error('[MCP] Sent 204 No Content for notification on session:', sessionId);
+      } else if (!res.headersSent) {
         res.status(204).end();
         console.error('[MCP] Sent 204 No Content after handleRequest for session:', sessionId);
       }
