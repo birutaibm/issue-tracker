@@ -158,7 +158,7 @@ For Docker/container environments, use `host.docker.internal`:
 
 Then restart OpenCode. The tools will be available as `issue-tracker_*` (e.g., `issue-tracker_read_card`).
 
-**Note**: The MCP endpoint uses Streamable HTTP with session cookies. OpenCode's remote client will automatically handle session persistence via cookies.
+**Note**: The MCP endpoint uses stateful Streamable HTTP. OpenCode (like the official MCP SDK clients) persists the session via the `Mcp-Session-Id` **response header**, sending it back as a request header on every subsequent call — it does not use cookies. The `Set-Cookie` issued by the server is only a convenience for browser-based clients.
 
 ## HTTP Server + MCP
 
@@ -180,11 +180,17 @@ The MCP endpoint is available at `http://localhost:3000/mcp` (stateful Streamabl
 
 ### MCP sessions
 
-Each `initialize` request to `POST /mcp` creates a **new, isolated session** with its own `sessionId`, `McpServer`, and `StreamableHTTPServerTransport`. The `sessionId` is returned in the `mcp-session-id` response header and also set as a `Set-Cookie` cookie (`mcp-session-id=<id>; Path=/mcp; HttpOnly; SameSite=Lax`) so clients (e.g. OpenCode) can persist the session automatically.
+Each `initialize` request to `POST /mcp` creates a **new, isolated session** with its own `sessionId`, `McpServer`, and `StreamableHTTPServerTransport`. The `sessionId` is returned in the `mcp-session-id` response header and also set as a `Set-Cookie` cookie (`mcp-session-id=<id>; Path=/mcp; HttpOnly; SameSite=Lax`) so cookie-based clients can persist the session automatically. Official SDK clients (including OpenCode) use the header, not the cookie.
 
 Subsequent MCP requests (`tools/list`, `tools/call`, etc.) must include the `mcp-session-id` header or cookie to route to the correct session.
 
+Requests with an unknown or expired `sessionId` (including `GET`/`DELETE`) are rejected with `404` and the standard JSON-RPC error `{"code":-32001,"message":"Session not found"}` — the same body the SDK transport itself produces, so clients behave consistently.
+
+`POST server/discover` may be sent without a valid session: it is answered inline with the server capabilities even when no `mcp-session-id` is present or the one sent is stale (e.g. after a server restart).
+
 A `DELETE /mcp` request with the `mcp-session-id` header or cookie discards the corresponding session, closing its transport and server. After deletion, any further request using that `sessionId` returns `404 Session not found`.
+
+**Sessions live in memory only.** Restarting the server discards every session; clients that still hold the old `sessionId` will receive `404/-32001` until they re-`initialize`. OpenCode reconnects on its own triggers (MCP panel, config reload, or its periodic refresh) — after restarting this server, reconnect it via the OpenCode MCP panel (`/mcps`) or reload the OpenCode config if tools still show a failure.
 
 | Method | Path | Description |
 |--------|------|-------------|

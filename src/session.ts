@@ -45,7 +45,9 @@ export function createSession(sessionId?: string): McpSession {
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => id,
   });
-  void server.connect(transport);
+  server.connect(transport).catch((error) => {
+    console.error('[MCP] Error connecting McpServer for session:', id, error);
+  });
   sessions.set(id, { server, transport });
   console.error('[MCP] Session registered in map:', id, 'Total sessions:', sessions.size);
   return { server, transport };

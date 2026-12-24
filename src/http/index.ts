@@ -45,9 +45,30 @@ function setSessionCookie(res: express.Response, sessionId: string): void {
   );
 }
 
+/**
+ * Garante que a requisição chegue ao transporte MCP com exatamente um
+ * header `mcp-session-id` cujo valor é o da sessão resolvida.
+ *
+ * O transporte do SDK converte o request Node para Web Request via
+ * @hono/node-server, que constrói os headers a partir de `rawHeaders`
+ * (fazendo `Headers.append` de cada par). Se o header já existir e apenas
+ * empurrarmos outro par, os dois valores são concatenados em
+ * "id, id" e o SDK rejeita a requisição com 404/-32001 "Session not found".
+ * Por isso é preciso remover os pares existentes antes de adicionar.
+ */
 function injectSessionId(req: express.Request, sessionId: string): void {
   req.headers['mcp-session-id'] = sessionId;
-  (req as { rawHeaders?: string[] }).rawHeaders?.push('mcp-session-id', sessionId);
+  const rawHeaders = (req as { rawHeaders?: string[] }).rawHeaders;
+  if (rawHeaders) {
+    for (let i = 0; i < rawHeaders.length;) {
+      if (rawHeaders[i]?.toLowerCase() === 'mcp-session-id') {
+        rawHeaders.splice(i, 2);
+      } else {
+        i += 2;
+      }
+    }
+    rawHeaders.push('mcp-session-id', sessionId);
+  }
 }
 
 /**
@@ -63,15 +84,28 @@ function isServerDiscoverRequest(body: unknown): boolean {
 }
 
 /**
- * Detecta se o corpo JSON-RPC é uma notificação (sem 'id').
- * Notificações não exigem resposta conforme o spec MCP Streamable HTTP.
+ * Responde 404 com o corpo de erro JSON-RPC usado pelo próprio SDK MCP
+ * (-32001 "Session not found"), mantendo o formato consistente para os
+ * clientes em todos os caminhos (rota própria ou transporte do SDK).
  */
-function isJsonRpcNotification(body: unknown): boolean {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return false;
-  }
-  const b = body as { id?: unknown };
-  return !('id' in b);
+function sendSessionNotFound(res: express.Response): void {
+  res.status(404).json({
+    jsonrpc: '2.0',
+    error: { code: -32001, message: 'Session not found' },
+    id: null,
+  });
+}
+
+/**
+ * Responde 400 no mesmo formato JSON-RPC do SDK para requisições sem
+ * `mcp-session-id` em rotas que exigem sessão.
+ */
+function sendMissingSessionId(res: express.Response): void {
+  res.status(400).json({
+    jsonrpc: '2.0',
+    error: { code: -32000, message: 'Bad Request: Mcp-Session-Id header is required' },
+    id: null,
+  });
 }
 
 export function createExpressApp() {
@@ -96,9 +130,11 @@ export function createExpressApp() {
       // McpServer e StreamableHTTPServerTransport.
       sessionId = crypto.randomUUID();
       session = createSession(sessionId);
-    } else if (!sessionIdFromReq && isServerDiscover) {
-      // server/discover pode ser enviado sem sessionId (MCP Streamable HTTP spec).
-      // Responde com as capacidades do servidor sem criar uma sessão.
+    } else if (isServerDiscover && (!sessionIdFromReq || !sessions.has(sessionIdFromReq))) {
+      // server/discover pode ser enviado sem sessionId válido (MCP Streamable
+      // HTTP spec). Responde com as capacidades do servidor sem criar sessão,
+      // inclusive quando o cliente envia um sessionId obsoleto (ex.: servidor
+      // reiniciado e mapa de sessões vazio).
       res.status(200).json({
         jsonrpc: '2.0',
         id: (req.body as { id?: unknown }).id ?? null,
@@ -130,7 +166,7 @@ export function createExpressApp() {
           'Header:',
           req.headers['mcp-session-id']
         );
-        res.status(404).json({ error: 'Session not found' });
+        sendSessionNotFound(res);
         return;
       }
     }
@@ -149,15 +185,10 @@ export function createExpressApp() {
     };
 
     try {
+      // O transporte do SDK responde sozinho: 202 para notificações e
+      // 200 (JSON ou SSE) para requisições. Qualquer erro aqui deve ser
+      // 500 — não mascarar 404 do transporte com respostas fake.
       await session.transport.handleRequest(req, res, req.body);
-      // Notificações JSON-RPC (sem 'id') podem receber 404 do transporte do SDK
-      // no modo stateful. Conforme o spec MCP Streamable HTTP, notificações não
-      // exigem resposta; devolvemos 204 No Content para evitar 404.
-      if (res.headersSent && res.statusCode === 404 && isJsonRpcNotification(req.body)) {
-        res.status(204).end();
-      } else if (!res.headersSent) {
-        res.status(204).end();
-      }
     } catch (error) {
       console.error('[MCP] POST /mcp handler error:', error);
       console.error(
@@ -173,43 +204,37 @@ export function createExpressApp() {
   app.get('/mcp', (req, res) => {
     const sessionId = getSessionIdFromRequest(req);
     if (!sessionId) {
-      res.status(400).json({ error: 'Missing session id' });
+      sendMissingSessionId(res);
       return;
     }
 
     const session = getSession(sessionId);
     if (!session) {
-      res.status(404).json({ error: 'Session not found' });
+      sendSessionNotFound(res);
       return;
     }
 
     injectSessionId(req, sessionId);
 
-    try {
-      session.transport.handleRequest(req, res);
-    } catch (error) {
+    session.transport.handleRequest(req, res).catch((error) => {
       console.error('[MCP] GET /mcp handler error:', error);
-      console.error(
-        '[MCP] GET /mcp handler error stack:',
-        error instanceof Error ? error.stack : 'no stack'
-      );
       if (!res.headersSent) {
         res.status(500).json({ error: 'Internal server error' });
       }
-    }
+    });
   });
 
   // DESCARTA a sessão correspondente ao sessionId informado (header ou cookie).
   app.delete('/mcp', async (req, res) => {
     const sessionId = getSessionIdFromRequest(req);
     if (!sessionId) {
-      res.status(400).json({ error: 'Missing session id' });
+      sendMissingSessionId(res);
       return;
     }
 
     const destroyed = destroySession(sessionId);
     if (!destroyed) {
-      res.status(404).json({ error: 'Session not found' });
+      sendSessionNotFound(res);
       return;
     }
 
