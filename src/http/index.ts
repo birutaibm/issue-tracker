@@ -117,17 +117,22 @@ export function createExpressApp() {
       return;
     } else {
       sessionId = sessionIdFromReq!;
-      session = getSession(sessionId);
-      if (!session) {
-        console.error(
-          '[MCP] Session not found:',
-          sessionId,
-          'Available sessions:',
-          Array.from(sessions.keys())
-        );
+      const sessionFromMap = sessions.get(sessionId);
+      console.error(
+        '[MCP] Direct Map lookup:',
+        sessionId,
+        'found:',
+        !!sessionFromMap,
+        'Map size:',
+        sessions.size,
+        'keys:',
+        Array.from(sessions.keys())
+      );
+      if (!sessionFromMap) {
         res.status(404).json({ error: 'Session not found' });
         return;
       }
+      session = sessionFromMap;
     }
 
     injectSessionId(req, sessionId);
