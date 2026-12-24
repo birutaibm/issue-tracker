@@ -78,6 +78,12 @@ export function createExpressApp() {
     });
 
     const sessionIdFromReq = getSessionIdFromRequest(req);
+    console.error(
+      '[MCP] Session ID from request:',
+      sessionIdFromReq,
+      'Cookie:',
+      req.headers.cookie
+    );
     const isInit = isInitializeRequest(req.body);
     const isServerDiscover = isServerDiscoverRequest(req.body);
 
