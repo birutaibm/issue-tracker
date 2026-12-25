@@ -232,12 +232,12 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
     await cardItem.first().click();
 
     // Change status to in_progress
-    await page.selectOption('select', 'in_progress');
-    await expect(page.locator('select')).toHaveValue('in_progress');
+    await page.selectOption('.status-select', 'in_progress');
+    await expect(page.locator('.status-select')).toHaveValue('in_progress');
 
     // Change status to done
-    await page.selectOption('select', 'done');
-    await expect(page.locator('select')).toHaveValue('done');
+    await page.selectOption('.status-select', 'done');
+    await expect(page.locator('.status-select')).toHaveValue('done');
   });
 
   test('delete comment', async ({ page }) => {

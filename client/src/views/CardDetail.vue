@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useCardsStore } from '@/stores/cards';
 import { useUIStore } from '@/stores/ui';
@@ -7,6 +7,7 @@ import MarkdownRenderer from '@/components/MarkdownRenderer.vue';
 import CommentList from '@/components/CommentList.vue';
 import CardForm from '@/components/CardForm.vue';
 import AttachmentList from '@/components/AttachmentList.vue';
+import CardLinks from '@/components/CardLinks.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,11 +15,14 @@ const cardsStore = useCardsStore();
 const uiStore = useUIStore();
 
 const projectId = Number(route.params.projectId);
-const cardId = Number(route.params.cardId);
+// Reativo: ao navegar entre cards (ex.: pelos links de relacionamento) o
+// vue-router reaproveita este componente, e um valor capturado uma única vez
+// no setup ficaria obsoleto para selects, comentários, anexos e links.
+const cardId = computed(() => Number(route.params.cardId));
 
 onMounted(() => {
-  cardsStore.fetchCard(cardId);
-  cardsStore.fetchAttachments(cardId);
+  cardsStore.fetchCard(cardId.value);
+  cardsStore.fetchAttachments(cardId.value);
 });
 
 watch(
@@ -92,6 +96,13 @@ function getStatusLabel(status: string) {
         :card-slug="cardsStore.currentCard.slug || ''"
       />
     </div>
+
+    <CardLinks
+      :card-id="cardId"
+      :project-id="cardsStore.currentCard.project_id"
+      :links="cardsStore.currentCard.links"
+      editable
+    />
 
     <AttachmentList :card-id="cardId" :attachments="cardsStore.attachments" />
 

@@ -6,6 +6,8 @@ import cardLister from './CardLister.js';
 import commentAdder from './CommentAdder.js';
 import attachmentAdder from './AttachmentAdder.js';
 import attachmentLister from './AttachmentLister.js';
+import cardLinker from './CardLinker.js';
+import cardUnlinker from './CardUnlinker.js';
 import { z } from 'zod';
 
 type ZodSchema = z.ZodRawShape | z.ZodObject<z.ZodRawShape>;
@@ -31,6 +33,8 @@ const tools: Record<string, Tool> = {
   add_comment: commentAdder,
   add_attachment: attachmentAdder,
   list_attachments: attachmentLister,
+  link_cards: cardLinker,
+  unlink_cards: cardUnlinker,
 };
 
 export function getTool(name: string): Tool {
