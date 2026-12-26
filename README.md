@@ -15,6 +15,7 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 - **Delete comment** - Delete a comment (database record + markdown file)
 - **Delete card** - Delete a card (comments, markdown file, and assets folder)
 - **Delete project** - Delete a project (cards, comments, project folder, and database records)
+- **Card relationships** - Link cards as parent/subcard, blocking (`blocks`/`blocked_by`) and related cards
 - **Database persistence** - SQLite database with Knex.js for projects, cards, and comments
 - **HTTP API** - RESTful API for all CRUD operations
 - **Vue 3 Frontend** - Web interface for managing projects, cards, and comments
@@ -32,6 +33,8 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | `add_comment` | Add a comment to a card (requires `card_id`, `content`) |
 | `add_attachment` | Add an attachment to a card (requires `card_id`, `filename`, `content`) |
 | `list_attachments` | List attachments of a card (requires `card_id`) |
+| `link_cards` | Create a relationship between two cards (requires `card_id`, `target_card_id`, `type`: `child_of`, `blocks`, `blocked_by` or `related`) |
+| `unlink_cards` | Remove a relationship between two cards (requires `card_id`, `target_card_id`, `type`) |
 
 ## HTTP API
 
@@ -49,6 +52,9 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | GET | `/api/cards/:id/comments` | List comments |
 | POST | `/api/cards/:id/comments` | Add comment |
 | DELETE | `/api/cards/:cardId/comments/:id` | Delete comment |
+| GET | `/api/cards/:id/links` | List card relationships (grouped) |
+| POST | `/api/cards/:id/links` | Create relationship (`type`: `child_of`, `blocks`, `blocked_by`, `related`; `target_card_id`) |
+| DELETE | `/api/cards/:id/links/:linkId` | Remove a relationship |
 | POST | `/api/cards/:id/attachments` | Upload an attachment (multipart, field `file`) |
 | GET | `/api/cards/:id/attachments` | List attachments of a card |
 | GET | `/api/cards/:id/attachments/:attachmentId` | Serve/download an attachment file |
@@ -100,11 +106,46 @@ initialization and then every `ORPHAN_CLEANUP_INTERVAL_MS` (default 1 hour).
 
 **Note**: Comment content is NOT stored in the database. It is stored as markdown files in `projects/{project-slug}/cards/{card-slug}/comments/{comment-id}.md`
 
+**`card_links`**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `from_card_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES cards(id) |
+| `to_card_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES cards(id) |
+| `type` | TEXT | NOT NULL ('parent_of', 'blocks', 'related') |
+| `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+| `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+Unique constraints:
+- `(from_card_id, to_card_id, type)` — no duplicate relationships
+- Partial unique index on `to_card_id` where `type = 'parent_of'` — at most one parent per card
+
+### Card relationships
+
+Cards can be linked to other cards of the **same project** with three relationship types,
+exposed from the card's point of view:
+
+- `child_of` — the card is a child of the target card (hierarchy). Stored as `parent_of`
+  (`from` = parent, `to` = child). Each card has at most one parent: setting a new parent
+  replaces the previous one (idempotent when it is already the parent). Cycles are rejected.
+- `blocks` / `blocked_by` — directional blocking, stored as `blocks`
+  (`from` = blocker, `to` = blocked). `blocked_by` is sugar for the inverted direction.
+  Blocking cycles (direct or transitive, e.g. A blocks B, B blocks C, C blocks A) are rejected.
+- `related` — symmetric relation for similar problems or cards found in the same
+  investigation. Stored in canonical order (`from` < `to`), so it is direction-agnostic.
+
+Rules enforced by the service layer:
+- No self-links and no duplicates
+- Preliminary `creating` cards cannot be linked
+- Deleting a card removes its links: children become orphans (no cascade of card deletions)
+  and cards it blocked are released
+
 ### Models
 
 - **Project** (`src/db/models/project.ts`) - CRUD: `createProject`, `getProjectById`, `getProjectByPath`, `listProjects`, `updateProject`, `deleteProject`
 - **Card** (`src/db/models/card.ts`) - CRUD: `createCard`, `getCardById`, `getCardByPath`, `listCards`, `updateCard`, `deleteCard`
 - **Comment** (`src/db/models/comment.ts`) - CRUD: `createComment`, `getCommentsByCardId`, `deleteComment`
+- **CardLink** (`src/db/models/cardLink.ts`) - CRUD: `createCardLink`, `getCardLinkById`, `findCardLink`, `findRelatedLink`, `getParentLink`, `listCardLinksByCard`, `deleteCardLink`
 
 ### Database Location
 
@@ -252,12 +293,13 @@ issue-tracker-mcp/
 │   │   ├── index.ts          # Express app factory
 │   │   ├── router.ts         # Route aggregator
 │   │   ├── middleware/       # Error handler, request logger
-│   │   ├── controllers/      # Project, Card, Comment, Asset controllers
+│   │   ├── controllers/      # Project, Card, CardLink, Comment, Asset controllers
 │   │   └── routes/           # Route definitions
 │   ├── services/             # Shared services layer
 │   │   ├── FileSystem.ts     # File system operations
 │   │   ├── projectService.ts # Project business logic
 │   │   ├── cardService.ts    # Card business logic
+│   │   ├── cardLinkService.ts # Card relationship business logic
 │   │   ├── commentService.ts # Comment business logic
 │   │   ├── orphanCardCleanup.ts # Orphan 'creating' card cleanup job
 │   │   └── assetService.ts   # Asset serving
@@ -265,6 +307,8 @@ issue-tracker-mcp/
 │   │   ├── CardReader.ts     # Read card tool
 │   │   ├── CardCreator.ts    # Create card tool
 │   │   ├── CardLister.ts     # List cards tool
+│   │   ├── CardLinker.ts     # Link cards tool
+│   │   ├── CardUnlinker.ts   # Unlink cards tool
 │   │   ├── ProjectCreator.ts # Create project tool
 │   │   ├── ProjectLister.ts  # List projects tool
 │   │   ├── CommentAdder.ts   # Add comment tool
@@ -276,11 +320,13 @@ issue-tracker-mcp/
 │   │   ├── migrations/       # Database migrations
 │   │   │   ├── 20261024000001_create_projects.ts
 │   │   │   ├── 20261024000002_create_cards.ts
-│   │   │   └── 20261024000003_create_comments.ts
-│   │   │   └── 20261210000004_add_creating_status_to_cards.ts
+│   │   │   ├── 20261024000003_create_comments.ts
+│   │   │   ├── 20261210000004_add_creating_status_to_cards.ts
+│   │   │   └── 20261225000001_create_card_links.ts
 │   │   └── models/
 │   │       ├── project.ts    # Project CRUD operations
 │   │       ├── card.ts       # Card CRUD operations
+│   │       ├── cardLink.ts   # Card link CRUD operations
 │   │       └── comment.ts    # Comment CRUD operations
 │   ├── shared/
 │   │   └── types.ts          # Shared TypeScript types
@@ -296,6 +342,7 @@ issue-tracker-mcp/
 │   │   ├── stores/           # Pinia stores (projects, cards, UI)
 │   │   ├── views/            # Page components (shared types come from @shared)
 │   │   └── components/       # Reusable components
+│   │       ├── CardLinks.vue     # Card relationships section
 │   │       ├── MarkdownRenderer/  # Advanced markdown (Shiki, Mermaid, tasks)
 │   │       └── ...
 │   ├── index.html
@@ -317,8 +364,8 @@ issue-tracker-mcp/
 
 The project includes comprehensive automated tests using **Jest** with **ts-jest**:
 
-- **196 unit/integration tests** covering all models, tools, and services
-- **14 E2E tests** (Playwright) covering critical user flows:
+- **334 unit/integration tests** covering all models, tools, services and HTTP routes
+- **23 E2E tests** (Playwright) covering critical user flows:
   - Create project → create card → add comment
   - Comment Markdown rendering (bold, inline code)
   - Markdown rendering: code blocks with syntax highlighting
@@ -327,13 +374,15 @@ The project includes comprehensive automated tests using **Jest** with **ts-jest
   - Markdown rendering: Mermaid diagrams
   - Markdown rendering: task lists (checked/unchecked)
   - Card status updates (todo → in_progress → done)
+  - Card relationships (create, navigate, remove; hierarchy, blocking, cycle rejection)
+  - Attachment upload/download/delete (text and images)
   - Delete comment
   - Delete card
   - Delete project
   - Image asset serving
   - Navigation (back to projects list)
   - Project card counts update
-- **87%+ code coverage** (statements, branches, functions, lines)
+- **81%+ code coverage** (statements, branches, functions, lines; the card links code is at 98%+)
 - **In-memory SQLite** for fast, isolated test execution
 - Run `npm test` to execute all tests
 - Run `npm run test:coverage` for detailed coverage report

@@ -3,6 +3,7 @@ import projectRoutes from './routes/projectRoutes.js';
 import cardRoutes from './routes/cardRoutes.js';
 import commentRoutes from './routes/commentRoutes.js';
 import attachmentRoutes from './routes/attachmentRoutes.js';
+import cardLinkRoutes from './routes/cardLinkRoutes.js';
 import assetRoutes from './routes/assetRoutes.js';
 import {
   getById as getCardById,
@@ -16,6 +17,7 @@ router.use('/projects', projectRoutes);
 router.use('/projects/:projectId/cards', cardRoutes);
 router.use('/cards/:cardId/comments', commentRoutes);
 router.use('/cards/:cardId/attachments', attachmentRoutes);
+router.use('/cards/:cardId/links', cardLinkRoutes);
 
 // Direct card access by ID (for card detail view)
 router.get('/cards/:id', getCardById);

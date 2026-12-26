@@ -1,13 +1,25 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
+import { isAxiosError } from 'axios';
 import api from '@/api/client';
 import type {
   Card,
   CardWithContent,
+  CardLinks,
   CreateCardInput,
+  LinkType,
   UpdateCardInput,
   Attachment,
 } from '@shared/types';
+
+// Extrai a mensagem de erro do backend quando disponível (ex.: ciclo de bloqueio)
+function getApiErrorMessage(err: unknown, fallback: string): string {
+  if (isAxiosError(err)) {
+    const data = err.response?.data as { error?: string } | undefined;
+    if (data?.error) return data.error;
+  }
+  return fallback;
+}
 
 export const useCardsStore = defineStore('cards', () => {
   const cards = ref<Card[]>([]);
@@ -176,6 +188,39 @@ export const useCardsStore = defineStore('cards', () => {
     }
   }
 
+  async function addLink(cardId: number, type: LinkType, targetCardId: number) {
+    error.value = null;
+    try {
+      const response = await api.post<CardLinks>(`/cards/${cardId}/links`, {
+        type,
+        target_card_id: targetCardId,
+      });
+      if (currentCard.value?.id === cardId) {
+        currentCard.value = { ...currentCard.value, links: response.data };
+      }
+      return response.data;
+    } catch (err) {
+      error.value = getApiErrorMessage(err, 'Failed to add link');
+      console.error(err);
+      throw err;
+    }
+  }
+
+  async function removeLink(cardId: number, linkId: number) {
+    error.value = null;
+    try {
+      await api.delete(`/cards/${cardId}/links/${linkId}`);
+      if (currentCard.value?.id === cardId) {
+        const response = await api.get<CardLinks>(`/cards/${cardId}/links`);
+        currentCard.value = { ...currentCard.value, links: response.data };
+      }
+    } catch (err) {
+      error.value = getApiErrorMessage(err, 'Failed to remove link');
+      console.error(err);
+      throw err;
+    }
+  }
+
   function clearCurrentCard() {
     currentCard.value = null;
     attachments.value = [];
@@ -205,6 +250,8 @@ export const useCardsStore = defineStore('cards', () => {
     fetchAttachments,
     uploadAttachment,
     deleteAttachment,
+    addLink,
+    removeLink,
     clearCurrentCard,
   };
 });

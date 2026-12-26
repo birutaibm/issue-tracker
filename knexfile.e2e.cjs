@@ -11,5 +11,7 @@ module.exports = {
   migrations: {
     directory: resolve(__dirname, 'dist/db/migrations'),
     tableName: 'knex_migrations',
+    // O dist contém os .d.ts gerados pelo tsc; carregar apenas os .js compilados
+    loadExtensions: ['.js'],
   },
 };

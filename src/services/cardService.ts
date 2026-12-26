@@ -1,5 +1,5 @@
 import { getKnex } from '../db/client.js';
-import type { Card, UpdateCardInput } from '../shared/types.js';
+import type { Card, CardLinks, UpdateCardInput } from '../shared/types.js';
 import type { Card as DbCard } from '../db/models/card.js';
 import type { CardStatus } from '../shared/types.js';
 
@@ -12,6 +12,7 @@ interface CardWithContent extends Card {
     created_at: string;
     updated_at: string;
   }[];
+  links: CardLinks;
   project_slug?: string;
   slug?: string;
 }
@@ -97,8 +98,10 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
   const { readCardFile, mountCommentPath, readCommentFile } =
     await import('../services/FileSystem.js');
   const { listComments } = await import('./commentService.js');
+  const { getCardLinks } = await import('./cardLinkService.js');
 
   const content = await readCardFile(card.path);
+  const links = await getCardLinks(card.id);
 
   const comments = await listComments(card.id);
   const commentsWithContent = [];
@@ -121,6 +124,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
     ...card,
     content,
     comments: commentsWithContent,
+    links,
     project_slug: projectSlug,
     slug: cardSlug,
   };
@@ -199,6 +203,9 @@ export async function deleteCard(id: number): Promise<boolean> {
   await knex.transaction(async (trx) => {
     await trx('comments').where({ card_id: id }).delete();
     await trx('attachments').where({ card_id: id }).delete();
+    // Links são apagados nas duas direções: filhos ficam órfãos e cards
+    // bloqueados por este card são liberados (sem cascata de exclusão de cards).
+    await trx('card_links').where({ from_card_id: id }).orWhere({ to_card_id: id }).delete();
     await trx('cards').where({ id }).delete();
     await removeCardFiles(card.path);
   });
