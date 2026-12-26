@@ -30,7 +30,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/multer": "^2.3.0",
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.5",
     "dompurify": "^3.5.0",
