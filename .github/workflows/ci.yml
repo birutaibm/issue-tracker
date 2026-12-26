@@ -35,11 +35,11 @@ jobs:
       - name: Build
         run: npm run build
 
-      # - name: Run migration
-      #   run: NODE_OPTIONS="--import tsx" npx knex migrate:latest --knexfile knexfile.ts
-
       - name: Test Coverage
         run: npm run test:coverage
 
       - name: E2E Test
         run: xvfb-run -a npx playwright test
+
+      - name: ViTest
+        run: cd client && npx vitest run
