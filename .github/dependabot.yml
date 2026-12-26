@@ -1,0 +1,59 @@
+version: 2
+updates:
+  # 1. Dependências do Client (Vue + Vite)
+  - package-ecosystem: "npm"
+    directory: "/client"
+    schedule:
+      interval: "weekly"
+    groups:
+      vite-ecosystem:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vitest"
+      vue-ecosystem:
+        patterns:
+          - "vue"
+          - "vue-router"
+          - "pinia"
+          - "@vue/*"
+      dev-utils:
+        dependency-type: "development"
+        exclude-patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vitest"
+          - "@vue/*"
+
+  # 2. Dependências da Raiz (Server MCP + Ferramentas de Build/Lint/Test)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      # Mantém o Vite e Vue da raiz sincronizados sem quebrar peerDependencies
+      vite-and-vue-root:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vue"
+          - "vue-router"
+          - "pinia"
+      # Agrupa ESLint, Prettier e plugins relacionados
+      linting-and-formatting:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "typescript-eslint"
+          - "eslint-*"
+          - "prettier"
+      # Agrupa Jest, Playwright e @types/*
+      testing-and-types:
+        patterns:
+          - "jest"
+          - "ts-jest"
+          - "@playwright/*"
+          - "@types/*"
+      # Agrupa o restante das dependências de produção do servidor
+      server-production:
+        dependency-type: "production"
