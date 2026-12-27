@@ -113,6 +113,7 @@ export async function deleteProject(id: number): Promise<boolean> {
     if (cardIds.length > 0) {
       await trx('comments').whereIn('card_id', cardIds).delete();
     }
+    await trx('repositories').where({ project_id: id }).delete();
     await trx('cards').where({ project_id: id }).delete();
     await trx('projects').where({ id }).delete();
     await removeProjectFiles(project.path);

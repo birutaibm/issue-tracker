@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, watch, ref } from 'vue';
+import { onMounted, watch, ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '@/stores/projects';
 import { useCardsStore } from '@/stores/cards';
 import { useUIStore } from '@/stores/ui';
 import CardForm from '@/components/CardForm.vue';
 import CardList from '@/components/CardList.vue';
+import RepositoryList from '@/components/RepositoryList.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -13,12 +14,13 @@ const projectsStore = useProjectsStore();
 const cardsStore = useCardsStore();
 const uiStore = useUIStore();
 
-const projectId = Number(route.params.projectId);
+// computed: o valor capturado no setup ficaria obsoleto ao navegar entre projetos
+const projectId = computed(() => Number(route.params.projectId));
 const provisionalCardId = ref<number | null>(null);
 
 onMounted(() => {
-  projectsStore.fetchProject(projectId);
-  cardsStore.fetchCards(projectId);
+  projectsStore.fetchProject(projectId.value);
+  cardsStore.fetchCards(projectId.value);
 });
 
 watch(
@@ -32,7 +34,7 @@ watch(
 
 async function handleCreateCard() {
   try {
-    const card = await cardsStore.createProvisionalCard(projectId);
+    const card = await cardsStore.createProvisionalCard(projectId.value);
     provisionalCardId.value = card.id;
     uiStore.openModal('createCard');
   } catch (err) {
@@ -41,7 +43,7 @@ async function handleCreateCard() {
 }
 
 function handleCardClick(cardId: number) {
-  router.push(`/projects/${projectId}/cards/${cardId}`);
+  router.push(`/projects/${projectId.value}/cards/${cardId}`);
 }
 
 async function handleDeleteProject() {
@@ -89,6 +91,8 @@ async function handleDeleteProject() {
       :loading="cardsStore.loading"
       @card-click="handleCardClick"
     />
+
+    <RepositoryList :project-id="projectId" />
 
     <CardForm
       v-if="uiStore.isModalOpen('createCard')"

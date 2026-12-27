@@ -138,3 +138,30 @@ export interface CreateAttachmentInput {
   mime_type: string;
   size: number;
 }
+
+// ---- Repositories (repositórios associados a um projeto) ----
+
+export interface Repository {
+  id: number;
+  project_id: number;
+  remote_url: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateRepositoryInput {
+  project_id: number;
+  remote_url: string;
+  description: string;
+}
+
+export interface UpdateRepositoryInput {
+  remote_url?: string;
+  description?: string;
+}
+
+/** Repositório com o projeto que reúne seus cards. */
+export interface RepositoryWithProject extends Repository {
+  project: Project;
+}
