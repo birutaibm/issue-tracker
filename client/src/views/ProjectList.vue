@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useProjectsStore } from '@/stores/projects';
+import { useRepositoriesStore } from '@/stores/repositories';
 import { useUIStore } from '@/stores/ui';
 import ProjectForm from '@/components/ProjectForm.vue';
 
 const projectsStore = useProjectsStore();
+const repositoriesStore = useRepositoriesStore();
 const uiStore = useUIStore();
+const router = useRouter();
+
+const remoteUrl = ref('');
+const lookupError = ref<string | null>(null);
+const lookingUp = ref(false);
 
 onMounted(() => {
   projectsStore.fetchProjects();
@@ -13,6 +21,28 @@ onMounted(() => {
 
 function handleCreateProject() {
   uiStore.openModal('createProject');
+}
+
+async function handleLookupRepository() {
+  if (!remoteUrl.value.trim()) {
+    lookupError.value = 'Enter a repository remote url';
+    return;
+  }
+  lookupError.value = null;
+  lookingUp.value = true;
+  try {
+    const project = await repositoriesStore.findProjectByRepository(remoteUrl.value.trim());
+    if (project) {
+      remoteUrl.value = '';
+      await router.push(`/projects/${project.id}`);
+    } else {
+      lookupError.value = repositoriesStore.error ?? 'No project found for this repository';
+    }
+  } catch {
+    lookupError.value = 'Failed to look up project by repository';
+  } finally {
+    lookingUp.value = false;
+  }
 }
 
 async function handleDeleteProject(project: { id: number; title: string }) {
@@ -34,6 +64,21 @@ async function handleDeleteProject(project: { id: number; title: string }) {
     <div class="view-header">
       <h2>Projects</h2>
       <button class="btn btn-primary" @click="handleCreateProject">+ New Project</button>
+    </div>
+
+    <div class="repository-lookup">
+      <input
+        v-model="remoteUrl"
+        type="text"
+        placeholder="Repository remote url (e.g. git@github.com:acme/web.git)"
+        class="lookup-input"
+        @keyup.enter="handleLookupRepository"
+        :disabled="lookingUp"
+      />
+      <button class="btn btn-primary" @click="handleLookupRepository" :disabled="lookingUp">
+        {{ lookingUp ? 'Looking up...' : 'Find project' }}
+      </button>
+      <p v-if="lookupError" class="error lookup-error">{{ lookupError }}</p>
     </div>
 
     <div class="projects-grid" v-if="!projectsStore.loading && projectsStore.projects.length > 0">
@@ -80,6 +125,28 @@ async function handleDeleteProject(project: { id: number; title: string }) {
 
 .view-header h2 {
   margin: 0;
+}
+
+.repository-lookup {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+}
+
+.lookup-input {
+  flex: 1;
+  min-width: 240px;
+  padding: 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
+.lookup-error {
+  width: 100%;
+  margin: 0.25rem 0 0 0;
 }
 
 .projects-grid {
@@ -147,6 +214,11 @@ async function handleDeleteProject(project: { id: number; title: string }) {
   text-align: center;
   color: #999;
   padding: 3rem;
+}
+
+.error {
+  color: #d32f2f;
+  font-size: 0.875rem;
 }
 
 .loading {

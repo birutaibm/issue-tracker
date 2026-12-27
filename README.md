@@ -17,6 +17,7 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 - **Delete project** - Delete a project (cards, comments, project folder, and database records)
 - **Card relationships** - Link cards as parent/subcard, blocking (`blocks`/`blocked_by`) and related cards
 - **Database persistence** - SQLite database with Knex.js for projects, cards, and comments
+- **Repositories** - Associate one or more repositories (remote url + short description) with a project (e.g. backend and frontend); an AI agent (via MCP) or a human (via web) working in a repository can find the project that gathers its cards by the remote url
 - **HTTP API** - RESTful API for all CRUD operations
 - **Vue 3 Frontend** - Web interface for managing projects, cards, and comments
 - **Advanced Markdown** - Syntax highlighting (Shiki) including Vue SFCs and unknown-language fallback, code blocks, Mermaid diagrams, task lists, image serving
@@ -35,6 +36,11 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | `list_attachments` | List attachments of a card (requires `card_id`) |
 | `link_cards` | Create a relationship between two cards (requires `card_id`, `target_card_id`, `type`: `child_of`, `blocks`, `blocked_by` or `related`) |
 | `unlink_cards` | Remove a relationship between two cards (requires `card_id`, `target_card_id`, `type`) |
+| `add_repository` | Associate a repository with a project (requires `project_id`, `remote_url`, `description`) |
+| `list_repositories` | List repositories (`project_id` optional to filter by project) |
+| `update_repository` | Update a repository's `remote_url` and/or `description` (requires `id`) |
+| `remove_repository` | Remove a repository from its project (requires `id`) |
+| `find_project_by_repository` | Find the project that gathers the cards of a repository by its `remote_url` |
 
 ## HTTP API
 
@@ -60,6 +66,11 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | GET | `/api/cards/:id/attachments/:attachmentId` | Serve/download an attachment file |
 | DELETE | `/api/cards/:id/attachments/:attachmentId` | Delete an attachment (front-end only) |
 | DELETE | `/api/projects/:id` | Delete project |
+| GET | `/api/projects/by-repository?remote_url=...` | Find the project that gathers the cards of a repository by its remote url |
+| GET | `/api/projects/:id/repositories` | List repositories of a project |
+| POST | `/api/projects/:id/repositories` | Create repository (`remote_url`, `description`) |
+| PATCH | `/api/repositories/:id` | Update repository (`remote_url` and/or `description`) |
+| DELETE | `/api/repositories/:id` | Remove repository |
 | GET | `/api/projects/:projectSlug/assets/:cardSlug/:filename` | Serve image/file |
 
 ## Database
@@ -76,6 +87,20 @@ The server includes a persistence layer using **Knex.js + SQLite**:
 | `path` | TEXT | NOT NULL, UNIQUE |
 | `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+**`repositories`**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) ON DELETE CASCADE |
+| `remote_url` | TEXT | NOT NULL, UNIQUE (url do remote; identifica um único projeto) |
+| `description` | TEXT | NOT NULL (descrição textual curta) |
+| `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+| `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+A project can have one or more repositories (e.g. backend and frontend). The `remote_url` is unique globally, so looking it up identifies exactly one project — the one that gathers the cards of that repository. Deleting a project removes its repositories.
+
+The lookup (`find_project_by_repository` / `GET /api/projects/by-repository?remote_url=...`) accepts equivalent url forms of the same remote (ssh scp-like `git@host:owner/repo.git`, `ssh://`, `git://` or `https://`, with or without trailing `.git`), and registering a repository already associated in another form is rejected.
 
 **`cards`**
 | Column | Type | Constraints |
@@ -146,6 +171,7 @@ Rules enforced by the service layer:
 - **Card** (`src/db/models/card.ts`) - CRUD: `createCard`, `getCardById`, `getCardByPath`, `listCards`, `updateCard`, `deleteCard`
 - **Comment** (`src/db/models/comment.ts`) - CRUD: `createComment`, `getCommentsByCardId`, `deleteComment`
 - **CardLink** (`src/db/models/cardLink.ts`) - CRUD: `createCardLink`, `getCardLinkById`, `findCardLink`, `findRelatedLink`, `getParentLink`, `listCardLinksByCard`, `deleteCardLink`
+- **Repository** (`src/db/models/repository.ts`) - CRUD: `createRepository`, `getRepositoryById`, `getRepositoryByRemoteUrl`, `listRepositories`, `listRepositoriesByProjectId`, `updateRepository`, `deleteRepository`, `deleteRepositoriesByProjectId`
 
 ### Database Location
 
@@ -293,11 +319,12 @@ issue-tracker-mcp/
 │   │   ├── index.ts          # Express app factory
 │   │   ├── router.ts         # Route aggregator
 │   │   ├── middleware/       # Error handler, request logger
-│   │   ├── controllers/      # Project, Card, CardLink, Comment, Asset controllers
+│   │   ├── controllers/      # Project, Card, CardLink, Comment, Asset, Repository controllers
 │   │   └── routes/           # Route definitions
 │   ├── services/             # Shared services layer
 │   │   ├── FileSystem.ts     # File system operations
 │   │   ├── projectService.ts # Project business logic
+│   │   ├── repositoryService.ts # Repository business logic
 │   │   ├── cardService.ts    # Card business logic
 │   │   ├── cardLinkService.ts # Card relationship business logic
 │   │   ├── commentService.ts # Comment business logic
@@ -309,6 +336,11 @@ issue-tracker-mcp/
 │   │   ├── CardLister.ts     # List cards tool
 │   │   ├── CardLinker.ts     # Link cards tool
 │   │   ├── CardUnlinker.ts   # Unlink cards tool
+│   │   ├── RepositoryAdder.ts # Add repository tool
+│   │   ├── RepositoryLister.ts # List repositories tool
+│   │   ├── RepositoryUpdater.ts # Update repository tool
+│   │   ├── RepositoryRemover.ts # Remove repository tool
+│   │   ├── FindProjectByRepository.ts # Find project by repository tool
 │   │   ├── ProjectCreator.ts # Create project tool
 │   │   ├── ProjectLister.ts  # List projects tool
 │   │   ├── CommentAdder.ts   # Add comment tool
@@ -322,11 +354,13 @@ issue-tracker-mcp/
 │   │   │   ├── 20261024000002_create_cards.ts
 │   │   │   ├── 20261024000003_create_comments.ts
 │   │   │   ├── 20261210000004_add_creating_status_to_cards.ts
-│   │   │   └── 20261225000001_create_card_links.ts
+│   │   │   ├── 20261225000001_create_card_links.ts
+│   │   │   └── 20261227000001_create_repositories.ts
 │   │   └── models/
 │   │       ├── project.ts    # Project CRUD operations
 │   │       ├── card.ts       # Card CRUD operations
 │   │       ├── cardLink.ts   # Card link CRUD operations
+│   │       ├── repository.ts # Repository CRUD operations
 │   │       └── comment.ts    # Comment CRUD operations
 │   ├── shared/
 │   │   └── types.ts          # Shared TypeScript types
@@ -339,10 +373,11 @@ issue-tracker-mcp/
 │   │   ├── App.vue           # Root component
 │   │   ├── router.ts         # Vue Router
 │   │   ├── api/client.ts     # Axios API client
-│   │   ├── stores/           # Pinia stores (projects, cards, UI)
+│   │   ├── stores/           # Pinia stores (projects, cards, repositories, UI)
 │   │   ├── views/            # Page components (shared types come from @shared)
 │   │   └── components/       # Reusable components
 │   │       ├── CardLinks.vue     # Card relationships section
+│   │       ├── RepositoryList.vue # Project repositories section
 │   │       ├── MarkdownRenderer/  # Advanced markdown (Shiki, Mermaid, tasks)
 │   │       └── ...
 │   ├── index.html
@@ -364,8 +399,8 @@ issue-tracker-mcp/
 
 The project includes comprehensive automated tests using **Jest** with **ts-jest**:
 
-- **334 unit/integration tests** covering all models, tools, services and HTTP routes
-- **23 E2E tests** (Playwright) covering critical user flows:
+- **406 unit/integration tests** covering all models, tools, services and HTTP routes
+- **28 E2E tests** (Playwright) covering critical user flows:
   - Create project → create card → add comment
   - Comment Markdown rendering (bold, inline code)
   - Markdown rendering: code blocks with syntax highlighting
@@ -375,6 +410,7 @@ The project includes comprehensive automated tests using **Jest** with **ts-jest
   - Markdown rendering: task lists (checked/unchecked)
   - Card status updates (todo → in_progress → done)
   - Card relationships (create, navigate, remove; hierarchy, blocking, cycle rejection)
+  - Repositories (associate multiple repositories, list, remove, find project by remote url)
   - Attachment upload/download/delete (text and images)
   - Delete comment
   - Delete card

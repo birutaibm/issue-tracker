@@ -8,6 +8,11 @@ import attachmentAdder from './AttachmentAdder.js';
 import attachmentLister from './AttachmentLister.js';
 import cardLinker from './CardLinker.js';
 import cardUnlinker from './CardUnlinker.js';
+import repositoryAdder from './RepositoryAdder.js';
+import repositoryLister from './RepositoryLister.js';
+import repositoryUpdater from './RepositoryUpdater.js';
+import repositoryRemover from './RepositoryRemover.js';
+import findProjectByRepository from './FindProjectByRepository.js';
 import { z } from 'zod';
 
 type ZodSchema = z.ZodRawShape | z.ZodObject<z.ZodRawShape>;
@@ -35,6 +40,11 @@ const tools: Record<string, Tool> = {
   list_attachments: attachmentLister,
   link_cards: cardLinker,
   unlink_cards: cardUnlinker,
+  add_repository: repositoryAdder,
+  list_repositories: repositoryLister,
+  update_repository: repositoryUpdater,
+  remove_repository: repositoryRemover,
+  find_project_by_repository: findProjectByRepository,
 };
 
 export function getTool(name: string): Tool {
