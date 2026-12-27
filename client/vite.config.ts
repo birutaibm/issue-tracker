@@ -3,12 +3,12 @@ import vue from '@vitejs/plugin-vue';
 import path from 'path';
 
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   plugins: [vue()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@shared': path.resolve(__dirname, '../../src/shared'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@shared': path.resolve(import.meta.dirname, '../../src/shared'),
     },
   },
   server: {
@@ -26,11 +26,25 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-vue': ['vue', 'vue-router', 'pinia'],
-          'vendor-marked': ['marked', 'dompurify'],
-          'vendor-shiki': ['shiki'],
-          'vendor-mermaid': ['mermaid'],
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-vue',
+              test: /node_modules[\\/](?:vue(?:[\\/]|$)|@vue[\\/]|vue-router(?:[\\/]|$)|pinia(?:[\\/]|$))/,
+            },
+            {
+              name: 'vendor-marked',
+              test: /node_modules[\\/](?:marked(?:[\\/]|$)|dompurify(?:[\\/]|$))/,
+            },
+            {
+              name: 'vendor-shiki',
+              test: /node_modules[\\/](?:shiki(?:[\\/]|$)|@shiki[\\/])/,
+            },
+            {
+              name: 'vendor-mermaid',
+              test: /node_modules[\\/](?:mermaid(?:[\\/]|$)|@mermaid[\\/])/,
+            },
+          ],
         },
       },
     },
