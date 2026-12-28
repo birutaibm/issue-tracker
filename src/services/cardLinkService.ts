@@ -115,12 +115,13 @@ export async function getCardLinks(cardId: number): Promise<CardLinks> {
     const knex = getKnex();
     const cards = await knex('cards')
       .whereIn('id', [...otherIds])
-      .select('id', 'title', 'status');
+      .select('id', 'title', 'status', 'board_id');
     for (const card of cards) {
       summaries.set(Number(card.id), {
         id: Number(card.id),
         title: card.title ?? '',
         status: card.status as CardStatus,
+        board_id: Number(card.board_id ?? 0),
       });
     }
   }

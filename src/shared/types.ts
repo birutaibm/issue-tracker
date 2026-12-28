@@ -6,19 +6,20 @@ export interface Project {
   updated_at: string;
 }
 
-export interface ProjectWithCards extends Project {
+/** Projeto com a contagem total de cards (excluindo os preliminares 'creating'). */
+export interface ProjectWithCardCount extends Project {
+  cardCount: number;
+}
+
+export interface ProjectWithCards extends ProjectWithCardCount {
   cards: CardSummary[];
-  cardCounts: {
-    todo: number;
-    in_progress: number;
-    done: number;
-  };
 }
 
 export interface CardSummary {
   id: number;
   title: string;
   status: CardStatus;
+  board_id: number;
 }
 
 export interface Card {
@@ -26,6 +27,7 @@ export interface Card {
   title: string;
   status: CardStatus;
   project_id: number;
+  board_id: number;
   path: string;
   content: string;
   created_at: string;
@@ -35,6 +37,8 @@ export interface Card {
 export interface CardWithContent extends Card {
   comments: CommentWithContent[];
   links: CardLinks;
+  /** Board do card com seus statuses e transições (quando disponível). */
+  board?: BoardWithDefinition | null;
   project_slug?: string;
   slug?: string;
 }
@@ -81,7 +85,76 @@ export interface CardLinks {
   related: LinkedCardSummary[];
 }
 
-export type CardStatus = 'todo' | 'in_progress' | 'done' | 'creating';
+// ---- Boards ----
+
+/**
+ * Status de um card: slug de um status definido no board ao qual o card
+ * pertence. O valor 'creating' é reservado para cards preliminares criados
+ * antes do preenchimento do título/descrição e não pertence a nenhum board.
+ */
+export type CardStatus = string;
+
+export interface Board {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Status que os cards de um board podem assumir (slug + apresentação). */
+export interface BoardStatus {
+  id: number;
+  board_id: number;
+  slug: string;
+  label: string;
+  color: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Transição permitida entre dois statuses do mesmo board. */
+export interface BoardTransition {
+  id: number;
+  board_id: number;
+  from_status_id: number;
+  to_status_id: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Board com seus statuses e transições (formato completo retornado pela API/MCP). */
+export interface BoardWithDefinition extends Board {
+  statuses: BoardStatus[];
+  transitions: BoardTransition[];
+}
+
+/** Status de um board enviado na criação/edição. `id` identifica um status existente. */
+export interface BoardStatusInput {
+  id?: number;
+  slug?: string;
+  label: string;
+  color?: string;
+  position?: number;
+}
+
+/** Transição enviada na criação/edição, referenciando os statuses por slug. */
+export interface BoardTransitionInput {
+  from_slug: string;
+  to_slug: string;
+}
+
+export interface CreateBoardInput {
+  title: string;
+  statuses: BoardStatusInput[];
+  transitions: BoardTransitionInput[];
+}
+
+export interface UpdateBoardInput {
+  title?: string;
+  statuses?: BoardStatusInput[];
+  transitions?: BoardTransitionInput[];
+}
 
 export interface Comment {
   id: number;
@@ -106,6 +179,8 @@ export interface UpdateProjectInput {
 export interface CreateCardInput {
   title: string | null;
   description: string;
+  /** Board ao qual o card pertence (par project x board). */
+  board_id: number;
   status?: CardStatus;
 }
 

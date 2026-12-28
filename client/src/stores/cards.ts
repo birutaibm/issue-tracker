@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { isAxiosError } from 'axios';
 import api from '@/api/client';
 import type {
@@ -72,7 +72,7 @@ export const useCardsStore = defineStore('cards', () => {
     }
   }
 
-  async function createProvisionalCard(projectId: number): Promise<Card> {
+  async function createProvisionalCard(projectId: number, boardId: number): Promise<Card> {
     loading.value = true;
     error.value = null;
     try {
@@ -80,6 +80,7 @@ export const useCardsStore = defineStore('cards', () => {
         title: null,
         description: '',
         status: 'creating',
+        board_id: boardId,
       });
       cards.value.push(response.data);
       return response.data;
@@ -226,20 +227,12 @@ export const useCardsStore = defineStore('cards', () => {
     attachments.value = [];
   }
 
-  const cardsByStatus = computed(() => {
-    const todo = cards.value.filter((c) => c.status === 'todo');
-    const inProgress = cards.value.filter((c) => c.status === 'in_progress');
-    const done = cards.value.filter((c) => c.status === 'done');
-    return { todo, in_progress: inProgress, done };
-  });
-
   return {
     cards,
     currentCard,
     attachments,
     loading,
     error,
-    cardsByStatus,
     fetchCards,
     fetchCard,
     createCard,

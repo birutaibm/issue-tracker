@@ -56,6 +56,10 @@ export async function setupTestDatabase(): Promise<void> {
   // Drop all known tables to ensure a completely clean state in the shared
   // in-memory database, then run all migrations from scratch.
   await knex.schema.dropTableIfExists('repositories');
+  await knex.schema.dropTableIfExists('project_boards');
+  await knex.schema.dropTableIfExists('board_transitions');
+  await knex.schema.dropTableIfExists('board_statuses');
+  await knex.schema.dropTableIfExists('boards');
   await knex.schema.dropTableIfExists('card_links');
   await knex.schema.dropTableIfExists('comments');
   await knex.schema.dropTableIfExists('attachments');
@@ -73,6 +77,10 @@ export async function teardownTestDatabase(): Promise<void> {
 export async function truncateTestTables(): Promise<void> {
   const knex = await getTestKnex();
   await knex('repositories').delete();
+  await knex('project_boards').delete();
+  await knex('board_transitions').delete();
+  await knex('board_statuses').delete();
+  await knex('boards').delete();
   await knex('card_links').delete();
   await knex('comments').delete();
   await knex('attachments').delete();

@@ -1,37 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
+import { createProjectWithMainBoard, createCardInBoard, openCard } from './helpers';
 
 test.describe('E2E - Card links', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
   });
-
-  async function createProject(page: Page, projectTitle: string) {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
-  }
-
-  async function openProject(page: Page, projectTitle: string) {
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await expect(page.locator('h2:has-text("' + projectTitle + '")')).toBeVisible();
-  }
-
-  async function createCardInProject(page: Page, cardTitle: string) {
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', cardTitle);
-    await page.fill('textarea#content', 'Card description');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${cardTitle}`).first()).toBeVisible();
-  }
-
-  async function openCard(page: Page, cardTitle: string) {
-    const cardItem = page.locator('.card-item', { hasText: cardTitle });
-    await cardItem.first().click();
-    await expect(page.locator('h2:has-text("' + cardTitle + '")')).toBeVisible();
-  }
 
   async function addLink(page: Page, type: string, targetTitle: string) {
     await page.locator('.link-type-select').selectOption(type);
@@ -41,11 +15,10 @@ test.describe('E2E - Card links', () => {
 
   test('create, navigate and remove card relationships', async ({ page }) => {
     const projectTitle = `Links Project ${Date.now()}`;
-    await createProject(page, projectTitle);
-    await openProject(page, projectTitle);
-    await createCardInProject(page, 'First Card');
-    await createCardInProject(page, 'Blocked Card');
-    await createCardInProject(page, 'Related Card');
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'First Card');
+    await createCardInBoard(page, 'Blocked Card');
+    await createCardInBoard(page, 'Related Card');
 
     await openCard(page, 'First Card');
 
@@ -85,10 +58,9 @@ test.describe('E2E - Card links', () => {
 
   test('hierarchy child_of sets the parent from the child side', async ({ page }) => {
     const projectTitle = `Hierarchy Project ${Date.now()}`;
-    await createProject(page, projectTitle);
-    await openProject(page, projectTitle);
-    await createCardInProject(page, 'Parent Card');
-    await createCardInProject(page, 'Child Card');
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Parent Card');
+    await createCardInBoard(page, 'Child Card');
 
     // A partir do filho: "é subcard de" o pai
     await openCard(page, 'Child Card');
@@ -106,10 +78,9 @@ test.describe('E2E - Card links', () => {
 
   test('blocked_by registers the blocker from the blocked side', async ({ page }) => {
     const projectTitle = `BlockedBy Project ${Date.now()}`;
-    await createProject(page, projectTitle);
-    await openProject(page, projectTitle);
-    await createCardInProject(page, 'Blocker Card');
-    await createCardInProject(page, 'Victim Card');
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Blocker Card');
+    await createCardInBoard(page, 'Victim Card');
 
     // A partir da vítima: "é bloqueado por" o bloqueador
     await openCard(page, 'Victim Card');
@@ -127,10 +98,9 @@ test.describe('E2E - Card links', () => {
 
   test('rejects a blocking cycle with a clear error message', async ({ page }) => {
     const projectTitle = `Cycle Project ${Date.now()}`;
-    await createProject(page, projectTitle);
-    await openProject(page, projectTitle);
-    await createCardInProject(page, 'Card One');
-    await createCardInProject(page, 'Card Two');
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Card One');
+    await createCardInBoard(page, 'Card Two');
 
     // Card One bloqueia Card Two
     await openCard(page, 'Card One');

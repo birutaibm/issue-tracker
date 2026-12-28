@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll } from '@jest/globals';
 import { listComments, createComment, deleteComment } from '../services/commentService.js';
-import { createProject } from '../services/projectService.js';
 import { createCard, getCardById } from '../services/cardService.js';
 import { mountCommentPath, readCommentFile } from '../services/FileSystem.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -12,14 +15,16 @@ import {
 
 describe('Comment Service', () => {
   let projectId: number;
+  let boardId: number;
   let cardId: number;
 
   beforeEach(async () => {
     await setupTestEnvironment();
     await setupTestDatabase();
-    const project = await createProject('Test Project');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
     projectId = project.id;
-    const card = await createCard(projectId, 'Test Card', 'Description');
+    boardId = board.id;
+    const card = await createCard(projectId, boardId, 'Test Card', 'Description');
     cardId = card.id;
   });
 
@@ -60,7 +65,7 @@ describe('Comment Service', () => {
     });
 
     it('should only return comments for the specified card', async () => {
-      const otherCard = await createCard(projectId, 'Other Card', 'Desc');
+      const otherCard = await createCard(projectId, boardId, 'Other Card', 'Desc');
       await createComment(cardId, 'Card 1 Comment');
       await createComment(otherCard.id, 'Card 2 Comment');
 

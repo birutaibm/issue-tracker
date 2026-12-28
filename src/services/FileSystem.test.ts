@@ -239,6 +239,7 @@ describe('FileSystem Service', () => {
         path: 'projects/test-project/cards/test-card.md',
         status: 'todo',
         project_id: 1,
+        board_id: 1,
         created_at: '',
         updated_at: '',
       };

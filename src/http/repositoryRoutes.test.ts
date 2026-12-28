@@ -6,13 +6,13 @@ import {
   setupTestEnvironment,
   teardownTestEnvironment,
   TEST_BASE_DIR,
+  createTestProjectWithBoard,
 } from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
 } from '../__tests__/test-db.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
 import { ensureBaseDir } from '../services/FileSystem.js';
 import { rm } from 'fs/promises';
@@ -28,6 +28,7 @@ describe('Repository HTTP routes', () => {
   let server: Server | undefined;
   let baseUrl: string;
   let projectId: number;
+  let boardId: number;
 
   beforeAll(async () => {
     await setupTestEnvironment();
@@ -48,7 +49,9 @@ describe('Repository HTTP routes', () => {
     await truncateTestTables();
     await rm(TEST_BASE_DIR, { recursive: true, force: true }).catch(() => {});
     await ensureBaseDir();
-    projectId = (await createProject('Test Project')).id;
+    const { project, board } = await createTestProjectWithBoard('Test Project');
+    projectId = project.id;
+    boardId = board.id;
   });
 
   afterAll(async () => {
@@ -196,7 +199,7 @@ describe('Repository HTTP routes', () => {
   });
 
   it('finds the project by repository remote url', async () => {
-    await createCard(projectId, 'Card 1', 'Description 1');
+    await createCard(projectId, boardId, 'Card 1', 'Description 1');
     await postRepository({
       remote_url: 'git@github.com:acme/web.git',
       description: 'Frontend',

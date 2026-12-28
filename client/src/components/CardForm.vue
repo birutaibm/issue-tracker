@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed } from 'vue';
 import { useCardsStore } from '@/stores/cards';
-import type { CreateCardInput, Attachment } from '@shared/types';
+import type { CreateCardInput, Attachment, BoardWithDefinition } from '@shared/types';
 import AttachmentList from './AttachmentList.vue';
 
 interface Props {
   projectId: number;
   cardId?: number;
+  /** Board ao qual o card novo pertence (exibido no cabeçalho do modal). */
+  board?: BoardWithDefinition;
   card?: {
     id: number;
     title: string;
@@ -63,11 +65,11 @@ async function handleSubmit() {
 
   try {
     if (isProvisional) {
-      // Finalize a provisional card: PATCH with title, content and status 'todo'
+      // Finalize a provisional card: PATCH with title + content. The status
+      // final é o status inicial do board, derivado pelo backend.
       await cardsStore.updateCard(props.cardId!, {
         title: title.value.trim(),
         content: content.value,
-        status: 'todo',
       });
     } else if (isEditing && props.card) {
       await cardsStore.updateCard(props.card.id, {
@@ -75,10 +77,12 @@ async function handleSubmit() {
         content: content.value,
       });
     } else {
-      await cardsStore.createCard(props.projectId, {
+      const input: CreateCardInput = {
         title: title.value.trim(),
         description: content.value,
-      });
+        board_id: props.board!.id,
+      };
+      await cardsStore.createCard(props.projectId, input);
     }
     emit('saved');
   } catch {
@@ -105,7 +109,12 @@ async function handleCancel() {
   <div class="modal-overlay" @click="emit('close')">
     <div class="modal modal-large" @click.stop>
       <div class="modal-header">
-        <h3>{{ isProvisional ? 'Create Card' : isEditing ? 'Edit Card' : 'Create Card' }}</h3>
+        <div>
+          <h3>{{ isProvisional ? 'Create Card' : isEditing ? 'Edit Card' : 'Create Card' }}</h3>
+          <p v-if="props.board && !isEditing" class="board-hint">
+            on board <strong>{{ props.board.title }}</strong>
+          </p>
+        </div>
         <button class="modal-close" @click="emit('close')">×</button>
       </div>
       <div class="modal-body">
@@ -175,12 +184,19 @@ async function handleCancel() {
 .modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 1rem;
 }
 
 .modal-header h3 {
   margin: 0;
+}
+
+.board-hint {
+  margin: 0.25rem 0 0 0;
+  font-size: 0.8125rem;
+  color: #888;
+  font-weight: 400;
 }
 
 .modal-close {

@@ -1,30 +1,25 @@
 import { getKnex } from '../db/client.js';
-import type { Project, UpdateProjectInput } from '../shared/types.js';
+import type { Project, ProjectWithCardCount, UpdateProjectInput } from '../shared/types.js';
 
-interface ProjectWithCards extends Project {
-  cards: { id: number; title: string; status: 'todo' | 'in_progress' | 'done' }[];
-  cardCounts: { todo: number; in_progress: number; done: number };
+interface ProjectWithCards extends ProjectWithCardCount {
+  cards: { id: number; title: string; status: string; board_id: number }[];
 }
 
 // Cards in 'creating' status are preliminary and must not be visible
-// in project listings nor counted in cardCounts.
+// in project listings nor counted in cardCount.
 
-export async function listProjects(): Promise<Project[]> {
+export async function listProjects(): Promise<ProjectWithCardCount[]> {
   const knex = getKnex();
   const projects = await knex('projects').orderBy('created_at', 'desc');
 
-  // Get card counts for each project (exclude 'creating' cards)
+  // Get the card count for each project (exclude 'creating' cards).
+  // Os statuses são definidos por board, então o projeto expõe apenas o total.
   for (const project of projects) {
-    const cards = await knex('cards')
+    const [row] = await knex('cards')
       .where({ project_id: project.id })
-      .whereNot('status', 'creating');
-    project.cardCounts = cards.reduce(
-      (acc, card) => {
-        acc[card.status]++;
-        return acc;
-      },
-      { todo: 0, in_progress: 0, done: 0 }
-    );
+      .whereNot('status', 'creating')
+      .count('* as total');
+    project.cardCount = Number(row?.total ?? 0);
   }
 
   return projects;
@@ -67,18 +62,15 @@ export async function getProjectWithCards(id: number): Promise<ProjectWithCards 
     .whereNot('status', 'creating')
     .orderBy('created_at', 'desc');
 
-  const cardCounts = cards.reduce(
-    (acc, card) => {
-      acc[card.status]++;
-      return acc;
-    },
-    { todo: 0, in_progress: 0, done: 0 }
-  );
-
   return {
     ...project,
-    cards: cards.map((c) => ({ id: c.id, title: c.title, status: c.status })),
-    cardCounts,
+    cards: cards.map((c) => ({
+      id: c.id,
+      title: c.title,
+      status: c.status,
+      board_id: c.board_id,
+    })),
+    cardCount: cards.length,
   };
 }
 
@@ -114,6 +106,7 @@ export async function deleteProject(id: number): Promise<boolean> {
       await trx('comments').whereIn('card_id', cardIds).delete();
     }
     await trx('repositories').where({ project_id: id }).delete();
+    await trx('project_boards').where({ project_id: id }).delete();
     await trx('cards').where({ project_id: id }).delete();
     await trx('projects').where({ id }).delete();
     await removeProjectFiles(project.path);

@@ -86,11 +86,7 @@ async function handleDeleteProject(project: { id: number; title: string }) {
         <h3>{{ project.title }}</h3>
         <p class="project-path">{{ project.path }}</p>
         <div class="card-counts">
-          <span class="count todo">📋 {{ project.cardCounts?.todo || 0 }} todo</span>
-          <span class="count in_progress"
-            >🔄 {{ project.cardCounts?.in_progress || 0 }} in progress</span
-          >
-          <span class="count done">✅ {{ project.cardCounts?.done || 0 }} done</span>
+          <span class="count">🗂 {{ project.cardCount ?? 0 }} cards</span>
         </div>
         <div class="project-actions">
           <router-link :to="`/projects/${project.id}`" class="btn btn-secondary">
@@ -195,19 +191,6 @@ async function handleDeleteProject(project: { id: number; title: string }) {
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   background: #f5f5f5;
-}
-
-.count.todo {
-  background: #fff3e0;
-  color: #e65100;
-}
-.count.in_progress {
-  background: #e3f2fd;
-  color: #1565c0;
-}
-.count.done {
-  background: #e8f5e9;
-  color: #2e7d32;
 }
 
 .empty-state {

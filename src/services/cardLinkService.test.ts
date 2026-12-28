@@ -7,9 +7,12 @@ import {
   isLinkType,
   CardLinkError,
 } from '../services/cardLinkService.js';
-import { createProject } from '../services/projectService.js';
 import { createCard, deleteCard, getCardWithContent } from '../services/cardService.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -20,6 +23,8 @@ import {
 describe('Card Link Service', () => {
   let projectId: number;
   let projectBId: number;
+  let boardId: number;
+  let boardBId: number;
   let cardA: { id: number };
   let cardB: { id: number };
   let cardC: { id: number };
@@ -27,11 +32,15 @@ describe('Card Link Service', () => {
   beforeEach(async () => {
     await setupTestEnvironment();
     await setupTestDatabase();
-    projectId = (await createProject('Test Project')).id;
-    projectBId = (await createProject('Other Project')).id;
-    cardA = await createCard(projectId, 'Card A', 'Description A');
-    cardB = await createCard(projectId, 'Card B', 'Description B');
-    cardC = await createCard(projectId, 'Card C', 'Description C');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
+    const { project: projectB, board: boardB } = await createTestProjectWithBoard('Other Project');
+    projectId = project.id;
+    projectBId = projectB.id;
+    boardId = board.id;
+    boardBId = boardB.id;
+    cardA = await createCard(projectId, boardId, 'Card A', 'Description A');
+    cardB = await createCard(projectId, boardId, 'Card B', 'Description B');
+    cardC = await createCard(projectId, boardId, 'Card C', 'Description C');
   });
 
   afterEach(async () => {
@@ -321,7 +330,7 @@ describe('Card Link Service', () => {
     });
 
     it('should reject links between different projects', async () => {
-      const otherCard = await createCard(projectBId, 'Other Card', 'Other description');
+      const otherCard = await createCard(projectBId, boardBId, 'Other Card', 'Other description');
       await expectCardLinkError(
         linkCards(cardA.id, otherCard.id, 'related'),
         'Cards must belong to the same project to be linked',
@@ -330,7 +339,7 @@ describe('Card Link Service', () => {
     });
 
     it("should reject preliminary 'creating' cards as source", async () => {
-      const creatingCard = await createCard(projectId, null, '', 'creating');
+      const creatingCard = await createCard(projectId, boardId, null, '', 'creating');
       await expectCardLinkError(
         linkCards(creatingCard.id, cardB.id, 'related'),
         "Preliminary 'creating' cards cannot be linked",
@@ -339,7 +348,7 @@ describe('Card Link Service', () => {
     });
 
     it("should reject preliminary 'creating' cards as target", async () => {
-      const creatingCard = await createCard(projectId, null, '', 'creating');
+      const creatingCard = await createCard(projectId, boardId, null, '', 'creating');
       await expectCardLinkError(
         linkCards(cardA.id, creatingCard.id, 'blocks'),
         "Preliminary 'creating' cards cannot be linked",

@@ -3,24 +3,37 @@ import { onMounted, watch, ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '@/stores/projects';
 import { useCardsStore } from '@/stores/cards';
+import { useBoardsStore } from '@/stores/boards';
 import { useUIStore } from '@/stores/ui';
 import CardForm from '@/components/CardForm.vue';
 import CardList from '@/components/CardList.vue';
 import RepositoryList from '@/components/RepositoryList.vue';
+import ProjectBoards from '@/components/ProjectBoards.vue';
+import type { BoardWithDefinition } from '@shared/types';
 
 const route = useRoute();
 const router = useRouter();
 const projectsStore = useProjectsStore();
 const cardsStore = useCardsStore();
+const boardsStore = useBoardsStore();
 const uiStore = useUIStore();
 
 // computed: o valor capturado no setup ficaria obsoleto ao navegar entre projetos
 const projectId = computed(() => Number(route.params.projectId));
 const provisionalCardId = ref<number | null>(null);
+const provisionalBoard = ref<BoardWithDefinition | null>(null);
+
+const boardsWithCards = computed(() =>
+  boardsStore.projectBoards.map((board) => ({
+    board,
+    cards: cardsStore.cards.filter((card) => card.board_id === board.id),
+  }))
+);
 
 onMounted(() => {
   projectsStore.fetchProject(projectId.value);
   cardsStore.fetchCards(projectId.value);
+  boardsStore.fetchProjectBoards(projectId.value);
 });
 
 watch(
@@ -29,13 +42,15 @@ watch(
     const id = Number(newId);
     projectsStore.fetchProject(id);
     cardsStore.fetchCards(id);
+    boardsStore.fetchProjectBoards(id);
   }
 );
 
-async function handleCreateCard() {
+async function handleCreateCard(board: BoardWithDefinition) {
   try {
-    const card = await cardsStore.createProvisionalCard(projectId.value);
+    const card = await cardsStore.createProvisionalCard(projectId.value, board.id);
     provisionalCardId.value = card.id;
+    provisionalBoard.value = board;
     uiStore.openModal('createCard');
   } catch (err) {
     console.error('Failed to create provisional card:', err);
@@ -71,26 +86,44 @@ async function handleDeleteProject() {
       <div class="header-actions">
         <h2>{{ projectsStore.currentProject.title }}</h2>
         <button class="btn btn-danger" @click="handleDeleteProject">Delete Project</button>
-        <button class="btn btn-primary" @click="handleCreateCard">+ New Card</button>
       </div>
     </div>
 
     <div class="project-meta">
       <span class="path">{{ projectsStore.currentProject.path }}</span>
-      <div class="card-counts">
-        <span class="count todo">📋 {{ projectsStore.cardCounts.todo }} todo</span>
-        <span class="count in_progress"
-          >🔄 {{ projectsStore.cardCounts.in_progress }} in progress</span
-        >
-        <span class="count done">✅ {{ projectsStore.cardCounts.done }} done</span>
-      </div>
+      <span class="card-count">🗂 {{ projectsStore.cardCount }} cards</span>
     </div>
 
-    <CardList
-      :cards="cardsStore.cards"
-      :loading="cardsStore.loading"
-      @card-click="handleCardClick"
-    />
+    <div v-if="cardsStore.loading && boardsStore.projectBoards.length === 0" class="loading">
+      Loading cards...
+    </div>
+
+    <div v-if="!cardsStore.loading && boardsStore.projectBoards.length === 0" class="no-boards">
+      <p>
+        This project has no boards associated yet. Cards belong to a pair project × board, so
+        associate a board below to start creating cards.
+      </p>
+    </div>
+
+    <section v-for="{ board, cards } in boardsWithCards" :key="board.id" class="board-section">
+      <div class="board-section-header">
+        <h3 class="board-title">
+          {{ board.title }}
+          <span class="board-card-count">({{ cards.length }})</span>
+        </h3>
+        <button class="btn btn-primary btn-small" @click="handleCreateCard(board)">
+          + New Card
+        </button>
+      </div>
+      <CardList
+        :cards="cards"
+        :loading="cardsStore.loading"
+        :statuses="board.statuses"
+        @card-click="handleCardClick"
+      />
+    </section>
+
+    <ProjectBoards :project-id="projectId" />
 
     <RepositoryList :project-id="projectId" />
 
@@ -98,6 +131,7 @@ async function handleDeleteProject() {
       v-if="uiStore.isModalOpen('createCard')"
       :project-id="projectId"
       :card-id="provisionalCardId"
+      :board="provisionalBoard ?? undefined"
       @close="uiStore.closeModal('createCard')"
       @saved="uiStore.closeModal('createCard')"
     />
@@ -153,30 +187,44 @@ async function handleDeleteProject() {
   color: #666;
 }
 
-.card-counts {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.count {
+.card-count {
   font-size: 0.875rem;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   background: #f5f5f5;
 }
 
-.count.todo {
-  background: #fff3e0;
-  color: #e65100;
+.board-section {
+  margin-bottom: 2rem;
 }
-.count.in_progress {
-  background: #e3f2fd;
-  color: #1565c0;
+
+.board-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
 }
-.count.done {
-  background: #e8f5e9;
-  color: #2e7d32;
+
+.board-title {
+  margin: 0;
+  font-size: 1.125rem;
+  color: #333;
+}
+
+.board-card-count {
+  color: #888;
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+
+.no-boards {
+  background: white;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  color: #666;
 }
 
 .loading {
@@ -211,5 +259,10 @@ async function handleDeleteProject() {
 
 .btn-danger:hover {
   background: #b71c1c;
+}
+
+.btn-small {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
 }
 </style>

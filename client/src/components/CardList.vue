@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed } from 'vue';
+import type { BoardStatus } from '@shared/types';
 
 interface Props {
   cards: {
     id: number;
     title: string;
-    status: 'todo' | 'in_progress' | 'done';
+    status: string;
   }[];
   loading: boolean;
+  /** Statuses do board ao qual os cards pertencem (label + cor). */
+  statuses?: BoardStatus[];
 }
 
 interface Emits {
@@ -17,17 +20,22 @@ interface Emits {
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
+const statusBySlug = computed(() => {
+  const map = new Map<string, BoardStatus>();
+  for (const status of props.statuses ?? []) {
+    map.set(status.slug, status);
+  }
+  return map;
+});
+
+const DEFAULT_COLOR = '#607d8b';
+
 function getStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    todo: '📋 Todo',
-    in_progress: '🔄 In Progress',
-    done: '✅ Done',
-  };
-  return labels[status] || status;
+  return statusBySlug.value.get(status)?.label ?? status;
 }
 
-function getStatusClass(status: string) {
-  return `status-${status}`;
+function getStatusColor(status: string) {
+  return statusBySlug.value.get(status)?.color ?? DEFAULT_COLOR;
 }
 </script>
 
@@ -35,17 +43,20 @@ function getStatusClass(status: string) {
   <div class="card-list">
     <div v-if="loading" class="loading">Loading cards...</div>
     <div v-else-if="props.cards.length === 0" class="empty-state">
-      No cards yet. Create your first card!
+      No cards on this board yet. Create the first one!
     </div>
     <div v-else class="cards-grid">
       <div
         v-for="card in props.cards"
         :key="card.id"
-        :class="['card-item', getStatusClass(card.status)]"
+        class="card-item"
+        :style="{ borderLeftColor: getStatusColor(card.status) }"
         @click="emit('card-click', card.id)"
       >
         <div class="card-title">{{ card.title }}</div>
-        <div class="card-status">{{ getStatusLabel(card.status) }}</div>
+        <div class="card-status" :style="{ color: getStatusColor(card.status) }">
+          {{ getStatusLabel(card.status) }}
+        </div>
       </div>
     </div>
   </div>
@@ -55,7 +66,7 @@ function getStatusClass(status: string) {
 .loading,
 .empty-state {
   text-align: center;
-  padding: 3rem;
+  padding: 2rem;
   color: #666;
 }
 
@@ -71,6 +82,7 @@ function getStatusClass(status: string) {
   padding: 1.25rem;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   border: 1px solid #e0e0e0;
+  border-left: 4px solid #607d8b;
   cursor: pointer;
   transition:
     transform 0.2s,
@@ -91,27 +103,5 @@ function getStatusClass(status: string) {
 .card-status {
   font-size: 0.875rem;
   font-weight: 500;
-}
-
-.card-item.status-todo {
-  border-left: 4px solid #ff9800;
-}
-
-.card-item.status-in_progress {
-  border-left: 4px solid #2196f3;
-}
-
-.card-item.status-done {
-  border-left: 4px solid #4caf50;
-}
-
-.status-todo .card-status {
-  color: #e65100;
-}
-.status-in_progress .card-status {
-  color: #1565c0;
-}
-.status-done .card-status {
-  color: #2e7d32;
 }
 </style>

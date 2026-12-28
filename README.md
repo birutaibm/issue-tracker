@@ -11,6 +11,7 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 - **Create card** - Create new cards within a project
 - **List projects** - List all projects
 - **List cards** - List all cards in a specific project
+- **Boards** - A board defines the statuses cards can take and the transitions allowed between them. Project x Board is NxN and each card belongs to a project x board pair; the project page groups its cards by board. MCP tools are read-only for boards (`list_boards`); boards are created/edited via the web UI (Boards page + per-project association)
 - **Add comment** - Add comments to cards (stored in database + markdown files)
 - **Delete comment** - Delete a comment (database record + markdown file)
 - **Delete card** - Delete a card (comments, markdown file, and assets folder)
@@ -19,18 +20,19 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 - **Database persistence** - SQLite database with Knex.js for projects, cards, and comments
 - **Repositories** - Associate one or more repositories (remote url + short description) with a project (e.g. backend and frontend); an AI agent (via MCP) or a human (via web) working in a repository can find the project that gathers its cards by the remote url
 - **HTTP API** - RESTful API for all CRUD operations
-- **Vue 3 Frontend** - Web interface for managing projects, cards, and comments
+- **Vue 3 Frontend** - Web interface for managing projects, cards, comments and boards
 - **Advanced Markdown** - Syntax highlighting (Shiki) including Vue SFCs and unknown-language fallback, code blocks, Mermaid diagrams, task lists, image serving
 
 ## Tools (MCP)
 
 | Tool | Description |
 |------|-------------|
-| `read_card` | Get card data + markdown content + comments (requires `card_id` or `card_path`) |
+| `read_card` | Get card data + markdown content + comments, including the card's board with its statuses and transitions (requires `card_id` or `card_path`) |
 | `create_project` | Create a new project (requires `title`) |
-| `create_card` | Create a new card in a project (requires `project_id`, `title`, `description`) |
+| `create_card` | Create a new card in a project (requires `project_id`, `title`, `description`; optional `board_id` — defaults to the single board of the project, required when it has more than one; optional `status` — a board status slug, defaults to the board initial status) |
 | `list_projects` | List all projects |
 | `list_cards` | List all cards in a project (requires `project_id`) |
+| `list_boards` | List boards with their statuses and allowed transitions, optionally filtered by `project_id` (read-only; boards are managed via the web UI) |
 | `add_comment` | Add a comment to a card (requires `card_id`, `content`) |
 | `add_attachment` | Add an attachment to a card (requires `card_id`, `filename`, `content`) |
 | `list_attachments` | List attachments of a card (requires `card_id`) |
@@ -46,14 +48,14 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/projects` | List all projects |
+| GET | `/api/projects` | List all projects (with total `cardCount`) |
 | POST | `/api/projects` | Create project |
 | GET | `/api/projects/:id` | Get project with card summary |
 | PATCH | `/api/projects/:id` | Update project title |
 | GET | `/api/projects/:id/cards` | List cards in project |
-| POST | `/api/projects/:id/cards` | Create card |
-| GET | `/api/cards/:id` | Get card with content + comments |
-| PATCH | `/api/cards/:id` | Update card (title, status, content) |
+| POST | `/api/projects/:id/cards` | Create card (`board_id` required; `status`: `creating` or a board status) |
+| GET | `/api/cards/:id` | Get card with content + comments + board |
+| PATCH | `/api/cards/:id` | Update card (title, status, content) — status changes validated against the board transitions |
 | DELETE | `/api/cards/:id` | Delete card |
 | GET | `/api/cards/:id/comments` | List comments |
 | POST | `/api/cards/:id/comments` | Add comment |
@@ -71,6 +73,14 @@ Now includes an **Express HTTP server + Vue 3 frontend** for web-based access to
 | POST | `/api/projects/:id/repositories` | Create repository (`remote_url`, `description`) |
 | PATCH | `/api/repositories/:id` | Update repository (`remote_url` and/or `description`) |
 | DELETE | `/api/repositories/:id` | Remove repository |
+| GET | `/api/boards` | List all boards with statuses and transitions |
+| POST | `/api/boards` | Create board (`title`, `statuses[]` with `slug`/`label`/`color`/`position`, `transitions[]` with `from_slug`/`to_slug`) |
+| GET | `/api/boards/:id` | Get board with statuses and transitions |
+| PATCH | `/api/boards/:id` | Update board (title and/or full replacement of statuses/transitions) |
+| DELETE | `/api/boards/:id` | Delete board (rejected while it has cards) |
+| GET | `/api/projects/:projectId/boards` | List boards associated with a project |
+| POST | `/api/projects/:projectId/boards` | Associate a board with a project (`board_id`) |
+| DELETE | `/api/projects/:projectId/boards/:boardId` | Dissociate a board (rejected if the pair project x board has cards) |
 | GET | `/api/projects/:projectSlug/assets/:cardSlug/:filename` | Serve image/file |
 
 ## Database
@@ -108,18 +118,83 @@ The lookup (`find_project_by_repository` / `GET /api/projects/by-repository?remo
 | `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
 | `title` | TEXT | NULLABLE for preliminary 'creating' cards |
 | `path` | TEXT | NOT NULL |
-| `status` | TEXT | NOT NULL, DEFAULT 'todo' ('todo', 'in_progress', 'done', 'creating') |
+| `status` | TEXT | NOT NULL, DEFAULT 'todo' (a status slug of the card's board, or 'creating') |
 | `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) |
+| `board_id` | INTEGER | Nullable in SQLite; required by the service layer (every card belongs to a project x board pair) |
 | `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 
 Cards with status `creating` are preliminary cards created before the user
 fills in title/description. They use a temporary path until finalized, at which
-point the file, comments folder, and assets are moved to the final path.
-They are excluded from project card listings and from `cardCounts`, and are
-cleaned up automatically by the orphan card cleanup job once they exceed
-`ORPHAN_CARD_MAX_AGE_HOURS` (default 24h). The cleanup job runs on server
-initialization and then every `ORPHAN_CLEANUP_INTERVAL_MS` (default 1 hour).
+point the file, comments folder, and assets are moved to the final path and the
+status becomes the initial status of the card's board (or a board status
+informed in the same request). They are excluded from project card listings and
+from `cardCount`, and are cleaned up automatically by the orphan card cleanup
+job once they exceed `ORPHAN_CARD_MAX_AGE_HOURS` (default 24h). The cleanup job
+runs on server initialization and then every `ORPHAN_CLEANUP_INTERVAL_MS`
+(default 1 hour).
+
+**`boards`**
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `title` | TEXT | NOT NULL |
+| `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+| `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+**`board_statuses`** — statuses that the cards of a board can assume
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `board_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES boards(id) ON DELETE CASCADE |
+| `slug` | TEXT | NOT NULL (value stored in `cards.status`); UNIQUE per board |
+| `label` | TEXT | NOT NULL (display label) |
+| `color` | TEXT | NOT NULL, DEFAULT '#607d8b' |
+| `position` | INTEGER | NOT NULL, DEFAULT 0 (ordering; the first status is the initial status of new cards) |
+| `created_at` / `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+**`board_transitions`** — allowed status transitions of a board
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT |
+| `board_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES boards(id) ON DELETE CASCADE |
+| `from_status_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES board_statuses(id) ON DELETE CASCADE |
+| `to_status_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES board_statuses(id) ON DELETE CASCADE |
+| `created_at` / `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+Unique constraint: `(from_status_id, to_status_id)`.
+
+**`project_boards`** — NxN relationship between projects and boards
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) ON DELETE CASCADE |
+| `board_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES boards(id) ON DELETE CASCADE |
+| `created_at` / `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+
+Primary key: `(project_id, board_id)`.
+
+### Boards rules
+
+- A board defines the statuses its cards can assume and the transitions
+  allowed between them. Status changes on a card are validated against the
+  transitions of its board (the service rejects invalid statuses and
+  disallowed transitions with HTTP 400).
+- The first status of a board (by position) is the **initial status** of new
+  cards and of finalized `creating` cards.
+- MCP tooling is **read-only** for boards (`list_boards`); creating, editing
+  and deleting boards and their associations is done via the web UI
+  (Boards page and each project's page).
+- A board cannot be deleted while any card uses it (409). A board cannot be
+  dissociated from a project while the pair project x board has cards (409).
+- A board status cannot be removed or renamed while cards use it (409).
+- Listing cards remains project-scoped (there is no cross-project listing by
+  board); the project page groups the cards by board.
+
+**Migration/backfill**: the boards migration seeds a `Main` board with the
+classic statuses (`todo`, `in_progress`, `done`) and all six transitions
+between them (preserving the previous free-form behavior), associates it with
+every existing project and backfills `cards.board_id`. New projects start
+without boards — associate a board via the project page to create cards.
 
 **`comments`**
 | Column | Type | Constraints |
@@ -172,6 +247,7 @@ Rules enforced by the service layer:
 - **Comment** (`src/db/models/comment.ts`) - CRUD: `createComment`, `getCommentsByCardId`, `deleteComment`
 - **CardLink** (`src/db/models/cardLink.ts`) - CRUD: `createCardLink`, `getCardLinkById`, `findCardLink`, `findRelatedLink`, `getParentLink`, `listCardLinksByCard`, `deleteCardLink`
 - **Repository** (`src/db/models/repository.ts`) - CRUD: `createRepository`, `getRepositoryById`, `getRepositoryByRemoteUrl`, `listRepositories`, `listRepositoriesByProjectId`, `updateRepository`, `deleteRepository`, `deleteRepositoriesByProjectId`
+- **Board** (`src/db/models/board.ts`) - CRUD: `createBoard`, `getBoardById`, `listBoards`, `updateBoard`, `deleteBoard`, board statuses (`createBoardStatuses`, `listBoardStatuses`, `updateBoardStatus`, `deleteBoardStatuses`), board transitions (`createBoardTransitions`, `listBoardTransitions`, `deleteBoardTransitionsByBoardId`) and project associations (`createProjectBoard`, `getProjectBoard`, `listBoardsByProjectId`, `deleteProjectBoard`, card counting helpers)
 
 ### Database Location
 
@@ -319,13 +395,14 @@ issue-tracker-mcp/
 │   │   ├── index.ts          # Express app factory
 │   │   ├── router.ts         # Route aggregator
 │   │   ├── middleware/       # Error handler, request logger
-│   │   ├── controllers/      # Project, Card, CardLink, Comment, Asset, Repository controllers
+│   │   ├── controllers/      # Project, Card, CardLink, Comment, Asset, Repository, Board controllers
 │   │   └── routes/           # Route definitions
 │   ├── services/             # Shared services layer
 │   │   ├── FileSystem.ts     # File system operations
 │   │   ├── projectService.ts # Project business logic
 │   │   ├── repositoryService.ts # Repository business logic
-│   │   ├── cardService.ts    # Card business logic
+│   │   ├── boardService.ts   # Board business logic (statuses, transitions, associations)
+│   │   ├── cardService.ts    # Card business logic (project x board pair, status validation)
 │   │   ├── cardLinkService.ts # Card relationship business logic
 │   │   ├── commentService.ts # Comment business logic
 │   │   ├── orphanCardCleanup.ts # Orphan 'creating' card cleanup job
@@ -334,6 +411,7 @@ issue-tracker-mcp/
 │   │   ├── CardReader.ts     # Read card tool
 │   │   ├── CardCreator.ts    # Create card tool
 │   │   ├── CardLister.ts     # List cards tool
+│   │   ├── BoardLister.ts    # List boards tool (read-only)
 │   │   ├── CardLinker.ts     # Link cards tool
 │   │   ├── CardUnlinker.ts   # Unlink cards tool
 │   │   ├── RepositoryAdder.ts # Add repository tool
@@ -355,11 +433,13 @@ issue-tracker-mcp/
 │   │   │   ├── 20261024000003_create_comments.ts
 │   │   │   ├── 20261210000004_add_creating_status_to_cards.ts
 │   │   │   ├── 20261225000001_create_card_links.ts
-│   │   │   └── 20261227000001_create_repositories.ts
+│   │   │   ├── 20261227000001_create_repositories.ts
+│   │   │   └── 20261228000001_create_boards.ts
 │   │   └── models/
 │   │       ├── project.ts    # Project CRUD operations
 │   │       ├── card.ts       # Card CRUD operations
 │   │       ├── cardLink.ts   # Card link CRUD operations
+│   │       ├── board.ts      # Board/statuses/transitions/associations CRUD operations
 │   │       ├── repository.ts # Repository CRUD operations
 │   │       └── comment.ts    # Comment CRUD operations
 │   ├── shared/
@@ -370,12 +450,16 @@ issue-tracker-mcp/
 ├── client/                   # Vue 3 + Vite frontend
 │   ├── src/
 │   │   ├── main.ts           # App entry
-│   │   ├── App.vue           # Root component
+│   │   ├── App.vue           # Root component (Projects / Boards navigation)
 │   │   ├── router.ts         # Vue Router
 │   │   ├── api/client.ts     # Axios API client
-│   │   ├── stores/           # Pinia stores (projects, cards, repositories, UI)
+│   │   ├── stores/           # Pinia stores (projects, cards, boards, repositories, UI)
 │   │   ├── views/            # Page components (shared types come from @shared)
+│   │   │   ├── ProjectDetail.vue # Project page (cards grouped by board)
+│   │   │   └── BoardList.vue     # Boards management page
 │   │   └── components/       # Reusable components
+│   │       ├── BoardForm.vue     # Board editor (statuses + transitions matrix)
+│   │       ├── ProjectBoards.vue # Board association section of a project
 │   │       ├── CardLinks.vue     # Card relationships section
 │   │       ├── RepositoryList.vue # Project repositories section
 │   │       ├── MarkdownRenderer/  # Advanced markdown (Shiki, Mermaid, tasks)
@@ -399,9 +483,10 @@ issue-tracker-mcp/
 
 The project includes comprehensive automated tests using **Jest** with **ts-jest**:
 
-- **406 unit/integration tests** covering all models, tools, services and HTTP routes
-- **28 E2E tests** (Playwright) covering critical user flows:
-  - Create project → create card → add comment
+- **501 unit/integration tests** covering all models, tools, services and HTTP routes (including the board definition rules, the migration seed and the status transition validation)
+- **36 E2E tests** (Playwright) covering critical user flows:
+  - Create project → associate board → create card → add comment
+  - Boards: create with custom statuses/transitions, associate to project, cards grouped by board, status select limited by transitions, edit board, delete/dissociation rules (blocked while cards exist)
   - Comment Markdown rendering (bold, inline code)
   - Markdown rendering: code blocks with syntax highlighting
   - Markdown rendering: code blocks with horizontal scrolling for long lines
@@ -418,7 +503,7 @@ The project includes comprehensive automated tests using **Jest** with **ts-jest
   - Image asset serving
   - Navigation (back to projects list)
   - Project card counts update
-- **81%+ code coverage** (statements, branches, functions, lines; the card links code is at 98%+)
+- **86%+ code coverage** (statements, branches, functions, lines; the services and tools layers are at 96%+)
 - **In-memory SQLite** for fast, isolated test execution
 - Run `npm test` to execute all tests
 - Run `npm run test:coverage` for detailed coverage report

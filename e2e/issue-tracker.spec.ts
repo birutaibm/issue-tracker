@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createProjectWithMainBoard, createCardInBoard, openCard } from './helpers';
 
 test.describe('Issue Tracker E2E - Critical User Flows', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,30 +8,14 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('create project -> create card -> add comment', async ({ page }) => {
-    // Create project
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'E2E Test Project');
-    await page.click('button:has-text("Create")');
-
-    // Wait for project to appear in list
-    await expect(page.locator('text=E2E Test Project').first()).toBeVisible();
-
-    // Open project
-    const projectCard = page.locator('.project-card', { hasText: 'E2E Test Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await expect(page.locator('h2:has-text("E2E Test Project")')).toBeVisible();
+    await createProjectWithMainBoard(page, 'E2E Test Project');
 
     // Create card
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'E2E Test Card');
-    await page.fill(
-      'textarea#content',
+    await createCardInBoard(
+      page,
+      'E2E Test Card',
       '# Description\n\nThis is a test card with **markdown** content.'
     );
-    await page.click('button:has-text("Create")');
-
-    // Wait for card to appear
-    await expect(page.locator('text=E2E Test Card').first()).toBeVisible();
 
     // Click card to open detail
     const cardItem = page.locator('.card-item', { hasText: 'E2E Test Card' });
@@ -52,20 +37,10 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('comment markdown rendering', async ({ page }) => {
     const projectTitle = `Comment Markdown Test ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Comment Card');
 
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Comment Card');
-    await page.fill('textarea#content', 'Card description');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Comment Card' });
-    await cardItem.first().click();
+    await openCard(page, 'Comment Card');
 
     // Add a Markdown comment
     await page.fill('textarea[placeholder*="comment"]', 'This is **bold** and `code`.');
@@ -79,20 +54,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('markdown rendering - code blocks with syntax highlighting', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Markdown Test Code');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Markdown Test Code').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Markdown Test Code' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Code Block Test');
-    await page.fill('textarea#content', '```typescript\nconst hello = "world";\n```');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Code Block Test' });
-    await cardItem.first().click();
+    await createProjectWithMainBoard(page, 'Markdown Test Code');
+    await createCardInBoard(page, 'Code Block Test', '```typescript\nconst hello = "world";\n```');
+    await openCard(page, 'Code Block Test');
 
     // Verify code block rendered with syntax highlighting
     await expect(page.locator('pre code')).toContainText('const hello = "world";');
@@ -100,21 +64,11 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('markdown rendering - code blocks scroll horizontally', async ({ page }) => {
     const projectTitle = `Code Overflow Test ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
+    await createProjectWithMainBoard(page, projectTitle);
 
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Overflow Card');
     const longLine = `const value = "${'x'.repeat(300)}";`;
-    await page.fill('textarea#content', '```typescript\n' + longLine + '\n```');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Overflow Card' });
-    await cardItem.first().click();
+    await createCardInBoard(page, 'Overflow Card', '```typescript\n' + longLine + '\n```');
+    await openCard(page, 'Overflow Card');
 
     // Wait for Shiki to replace the plain code block
     const pre = page.locator('.markdown-renderer pre.shiki').first();
@@ -132,15 +86,8 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('markdown rendering - vue and unknown code languages', async ({ page }) => {
     const projectTitle = `Code Language Test ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
+    await createProjectWithMainBoard(page, projectTitle);
 
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Vue Language Card');
     const content = [
       '```vue',
       '<template>',
@@ -152,11 +99,8 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
       'plain <text> content',
       '```',
     ].join('\n');
-    await page.fill('textarea#content', content);
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Vue Language Card' });
-    await cardItem.first().click();
+    await createCardInBoard(page, 'Vue Language Card', content);
+    await openCard(page, 'Vue Language Card');
 
     // Both blocks must be replaced by Shiki, including the unknown language
     const blocks = page.locator('.markdown-renderer pre.shiki');
@@ -172,20 +116,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('markdown rendering - mermaid diagrams', async ({ page }) => {
     const projectTitle = `Mermaid Test ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Mermaid Card');
-    await page.fill('textarea#content', '```mermaid\ngraph TD\n    A --> B\n```');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Mermaid Card' });
-    await cardItem.first().click();
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Mermaid Card', '```mermaid\ngraph TD\n    A --> B\n```');
+    await openCard(page, 'Mermaid Card');
 
     // Verify mermaid diagram rendered as SVG
     await expect(page.locator('.mermaid svg')).toBeVisible();
@@ -193,20 +126,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('markdown rendering - task lists', async ({ page }) => {
     const projectTitle = `Task List Test Project ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Task List Card');
-    await page.fill('textarea#content', '- [ ] Todo item\n- [x] Done item');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Task List Card' });
-    await cardItem.first().click();
+    await createProjectWithMainBoard(page, projectTitle);
+    await createCardInBoard(page, 'Task List Card', '- [ ] Todo item\n- [x] Done item');
+    await openCard(page, 'Task List Card');
 
     // Verify task list rendered with one checkbox per item and correct state
     const checkboxes = page.locator('.markdown-renderer input[type="checkbox"]');
@@ -216,20 +138,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('card status update (todo -> in_progress -> done)', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Status Test Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Status Test Project').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Status Test Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Status Card');
-    await page.fill('textarea#content', 'Testing status changes');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Status Card' });
-    await cardItem.first().click();
+    await createProjectWithMainBoard(page, 'Status Test Project');
+    await createCardInBoard(page, 'Status Card', 'Testing status changes');
+    await openCard(page, 'Status Card');
 
     // Change status to in_progress
     await page.selectOption('.status-select', 'in_progress');
@@ -241,22 +152,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('delete comment', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Comment Delete Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Comment Delete Project').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Comment Delete Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Card With Comment');
-    await page.fill('textarea#content', 'Card description');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Card With Comment').first()).toBeVisible();
-
-    const cardItem = page.locator('.card-item', { hasText: 'Card With Comment' });
-    await cardItem.first().click();
-    await expect(page.locator('h2:has-text("Card With Comment")')).toBeVisible();
+    await createProjectWithMainBoard(page, 'Comment Delete Project');
+    await createCardInBoard(page, 'Card With Comment');
+    await openCard(page, 'Card With Comment');
 
     await page.fill('textarea[placeholder*="comment"]', 'Comment to delete');
     await page.click('button:has-text("Add Comment")');
@@ -270,22 +168,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('delete card', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Card Delete Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Card Delete Project').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Card Delete Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Card to Delete');
-    await page.fill('textarea#content', 'This card will be deleted');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Card to Delete').first()).toBeVisible();
-
-    const cardItem = page.locator('.card-item', { hasText: 'Card to Delete' });
-    await cardItem.first().click();
-    await expect(page.locator('h2:has-text("Card to Delete")')).toBeVisible();
+    await createProjectWithMainBoard(page, 'Card Delete Project');
+    await createCardInBoard(page, 'Card to Delete');
+    await openCard(page, 'Card to Delete');
 
     await page.evaluate(() => {
       window.confirm = () => true;
@@ -296,18 +181,8 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('delete project', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Project to Delete');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Project to Delete').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Project to Delete' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Card inside deleted project');
-    await page.fill('textarea#content', 'This card goes away too');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Card inside deleted project').first()).toBeVisible();
+    await createProjectWithMainBoard(page, 'Project to Delete');
+    await createCardInBoard(page, 'Card inside deleted project');
 
     await page.evaluate(() => {
       window.confirm = () => true;
@@ -320,20 +195,9 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('image asset serving', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Image Test Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Image Test Project').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Image Test Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Image Card');
-    await page.fill('textarea#content', '![Test Image](./test-image.png)');
-    await page.click('button:has-text("Create")');
-
-    const cardItem = page.locator('.card-item', { hasText: 'Image Card' });
-    await cardItem.first().click();
+    await createProjectWithMainBoard(page, 'Image Test Project');
+    await createCardInBoard(page, 'Image Card', '![Test Image](./test-image.png)');
+    await openCard(page, 'Image Card');
 
     // Verify image tag has correct asset API URL
     const img = page.locator('img[src*="/api/projects/"]').first();
@@ -341,13 +205,7 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
   });
 
   test('navigation - back to projects list', async ({ page }) => {
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Nav Test Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Nav Test Project').first()).toBeVisible();
-
-    const projectCard = page.locator('.project-card', { hasText: 'Nav Test Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
+    await createProjectWithMainBoard(page, 'Nav Test Project');
 
     // Click back link
     await page.click('a:has-text("Back to Projects")');
@@ -357,20 +215,15 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
 
   test('project card counts update', async ({ page }) => {
     const uniqueTitle = `Count Test Project ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', uniqueTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${uniqueTitle}`).first()).toBeVisible();
+    await createProjectWithMainBoard(page, uniqueTitle);
 
-    // Check initial counts (0 todo)
+    // Volta para a lista para conferir a contagem inicial (0 cards)
+    await page.click('a:has-text("Back to Projects")');
     const projectCard = page.locator('.project-card', { hasText: uniqueTitle });
-    await expect(projectCard.locator('.card-counts .count.todo:has-text("0 todo")')).toBeVisible();
+    await expect(projectCard.locator('.card-counts .count:has-text("0 cards")')).toBeVisible();
 
     await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', 'Card 1');
-    await page.fill('textarea#content', 'Description 1');
-    await page.click('button:has-text("Create")');
+    await createCardInBoard(page, 'Card 1', 'Description 1');
 
     // Go back and verify count updated
     await page.click('a:has-text("Back to Projects")');
@@ -381,28 +234,16 @@ test.describe('Issue Tracker E2E - Critical User Flows', () => {
     // Re-find the project card after navigation
     const updatedProjectCard = page.locator('.project-card', { hasText: uniqueTitle });
     await expect(
-      updatedProjectCard.locator('.card-counts .count.todo:has-text("1 todo")')
+      updatedProjectCard.locator('.card-counts .count:has-text("1 cards")')
     ).toBeVisible();
   });
 
   test('edit card title and description from detail view', async ({ page }) => {
     const uniqueTitle = `Edit Card Test ${Date.now()}`;
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', 'Edit Test Project');
-    await page.click('button:has-text("Create")');
-    await expect(page.locator('text=Edit Test Project').first()).toBeVisible();
+    await createProjectWithMainBoard(page, 'Edit Test Project');
+    await createCardInBoard(page, uniqueTitle, 'Original description');
 
-    const projectCard = page.locator('.project-card', { hasText: 'Edit Test Project' });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await page.click('button:has-text("New Card")');
-    await page.fill('input#title', uniqueTitle);
-    await page.fill('textarea#content', 'Original description');
-    await page.click('button:has-text("Create")');
-
-    // Wait for card to appear and open detail
-    await expect(page.locator(`text=${uniqueTitle}`).first()).toBeVisible();
-    const cardItem = page.locator('.card-item', { hasText: uniqueTitle });
-    await cardItem.first().click();
+    await openCard(page, uniqueTitle);
 
     // Verify card detail page
     await expect(page.locator('h2:has-text("Original description")')).not.toBeVisible();

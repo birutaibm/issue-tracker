@@ -66,8 +66,9 @@ export function createMockCard(
     id: number;
     title: string;
     path: string;
-    status: 'todo' | 'in_progress' | 'done';
+    status: string;
     project_id: number;
+    board_id: number;
     created_at: string;
     updated_at: string;
   }> = {}
@@ -78,6 +79,7 @@ export function createMockCard(
     path: 'projects/test-project/cards/test-card.md',
     status: 'todo' as const,
     project_id: 1,
+    board_id: 1,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     ...overrides,
@@ -94,4 +96,35 @@ export function createMockComment(
     updated_at: new Date().toISOString(),
     ...overrides,
   };
+}
+
+/**
+ * Cria um projeto com um board associado (todo/in_progress/done com transições
+ * livres, como o board 'Main' da migration) para testes que criam cards.
+ * Todo card criado nesses testes deve usar o par project x board.
+ */
+export async function createTestProjectWithBoard(title = 'Test Project') {
+  const { createProject } = await import('../services/projectService.js');
+  const { createBoard, associateBoardWithProject } = await import('../services/boardService.js');
+
+  const project = await createProject(title);
+  const board = await createBoard({
+    title: `${title} Board`,
+    statuses: [
+      { slug: 'todo', label: 'Todo', color: '#ff9800', position: 0 },
+      { slug: 'in_progress', label: 'In Progress', color: '#2196f3', position: 1 },
+      { slug: 'done', label: 'Done', color: '#4caf50', position: 2 },
+    ],
+    transitions: [
+      { from_slug: 'todo', to_slug: 'in_progress' },
+      { from_slug: 'todo', to_slug: 'done' },
+      { from_slug: 'in_progress', to_slug: 'todo' },
+      { from_slug: 'in_progress', to_slug: 'done' },
+      { from_slug: 'done', to_slug: 'todo' },
+      { from_slug: 'done', to_slug: 'in_progress' },
+    ],
+  });
+  await associateBoardWithProject(project.id, board.id);
+
+  return { project, board };
 }

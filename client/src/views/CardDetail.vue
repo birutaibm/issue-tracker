@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useCardsStore } from '@/stores/cards';
 import { useUIStore } from '@/stores/ui';
@@ -20,6 +20,8 @@ const projectId = Number(route.params.projectId);
 // no setup ficaria obsoleto para selects, comentários, anexos e links.
 const cardId = computed(() => Number(route.params.cardId));
 
+const statusError = ref<string | null>(null);
+
 onMounted(() => {
   cardsStore.fetchCard(cardId.value);
   cardsStore.fetchAttachments(cardId.value);
@@ -29,6 +31,7 @@ watch(
   () => route.params.cardId,
   (newId) => {
     const id = Number(newId);
+    statusError.value = null;
     cardsStore.fetchCard(id);
     cardsStore.fetchAttachments(id);
   }
@@ -59,13 +62,39 @@ function handleEditCard() {
   uiStore.openModal('editCard');
 }
 
-function getStatusLabel(status: string) {
-  const labels: Record<string, string> = {
-    todo: '📋 Todo',
-    in_progress: '🔄 In Progress',
-    done: '✅ Done',
-  };
-  return labels[status] || status;
+/** Opções do select: status atual + destinos das transições permitidas. */
+const statusOptions = computed(() => {
+  const card = cardsStore.currentCard;
+  if (!card?.board) {
+    return [{ slug: card?.status ?? '', label: card?.status ?? '' }];
+  }
+  const statusById = new Map(card.board.statuses.map((status) => [status.id, status]));
+  const current = card.board.statuses.find((status) => status.slug === card.status);
+  const reachable = new Map<number, ReturnType<typeof statusById.get>>();
+  for (const transition of card.board.transitions) {
+    if (current && transition.from_status_id === current.id) {
+      const target = statusById.get(transition.to_status_id);
+      if (target) reachable.set(target.id, target);
+    }
+  }
+  // Mantém o status atual sempre presente (mesmo sem transições sainindo dele)
+  const options = new Map<number, { slug: string; label: string }>();
+  if (current) options.set(current.id, current);
+  for (const status of card.board.statuses) {
+    if (reachable.has(status.id)) options.set(status.id, status);
+  }
+  return [...options.values()];
+});
+
+async function handleStatusChange(event: Event) {
+  const status = (event.target as HTMLSelectElement).value;
+  statusError.value = null;
+  try {
+    await cardsStore.updateCard(cardId.value, { status });
+  } catch (err) {
+    const axiosErr = err as { response?: { data?: { error?: string } } };
+    statusError.value = axiosErr?.response?.data?.error ?? 'Failed to update status';
+  }
 }
 </script>
 
@@ -77,17 +106,23 @@ function getStatusLabel(status: string) {
         <h2>{{ cardsStore.currentCard.title }}</h2>
         <select
           :value="cardsStore.currentCard.status"
-          @change="(e) => cardsStore.updateCard(cardId, { status: e.target.value as any })"
           class="status-select"
+          @change="handleStatusChange"
         >
-          <option value="todo">📋 Todo</option>
-          <option value="in_progress">🔄 In Progress</option>
-          <option value="done">✅ Done</option>
+          <option v-for="option in statusOptions" :key="option.slug" :value="option.slug">
+            {{ option.label }}
+          </option>
         </select>
         <button class="btn btn-primary" @click="handleEditCard">✏️ Editar</button>
         <button class="btn btn-danger" @click="handleDeleteCard">Delete</button>
       </div>
     </div>
+
+    <p v-if="statusError" class="status-error">{{ statusError }}</p>
+
+    <p v-if="cardsStore.currentCard.board" class="board-label">
+      Board: <strong>{{ cardsStore.currentCard.board.title }}</strong>
+    </p>
 
     <div class="card-content">
       <MarkdownRenderer
@@ -145,6 +180,18 @@ function getStatusLabel(status: string) {
   border-radius: 4px;
   font-size: 0.875rem;
   background: white;
+}
+
+.status-error {
+  color: #d32f2f;
+  font-size: 0.875rem;
+  margin: -1rem 0 1rem 0;
+}
+
+.board-label {
+  color: #666;
+  font-size: 0.875rem;
+  margin: 0 0 1.5rem 0;
 }
 
 .card-content {
