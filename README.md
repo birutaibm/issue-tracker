@@ -120,7 +120,7 @@ The lookup (`find_project_by_repository` / `GET /api/projects/by-repository?remo
 | `path` | TEXT | NOT NULL |
 | `status` | TEXT | NOT NULL, DEFAULT 'todo' (a status slug of the card's board, or 'creating') |
 | `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) |
-| `board_id` | INTEGER | NOT NULL, DEFAULT = id do board `Main` (set by the boards migration), FOREIGN KEY REFERENCES boards(id) |
+| `board_id` | INTEGER | NOT NULL, DEFAULT = id do board `Main` (set by the boards migration; added via native `ADD COLUMN` — SQLite does not allow a `REFERENCES` clause together with a non-NULL default, so the board integrity is enforced by the service layer) |
 | `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 

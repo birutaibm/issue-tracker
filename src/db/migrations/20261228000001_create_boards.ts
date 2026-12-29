@@ -96,21 +96,37 @@ export async function up(knex: Knex): Promise<void> {
   // como default. O default faz o backfill dos cards existentes (SQLite preenche
   // a nova coluna com o DEFAULT) e garante que todo card aponte para um board
   // também em inserts diretos no banco, sem depender da camada de serviço.
-  await knex.schema.alterTable('cards', (table) => {
-    table
-      .integer('board_id')
-      .notNullable()
-      .defaultTo(mainBoardId)
-      .references('id')
-      .inTable('boards');
-  });
+  //
+  // IMPORTANTE: usa ALTER TABLE ADD COLUMN nativo (raw) em vez de
+  // knex.schema.alterTable. No SQLite, o alterTable do knex recria a tabela
+  // (copia os dados, DROP TABLE da original e renomeia a temporária); com
+  // PRAGMA foreign_keys = ON — padrão do better-sqlite3 — esse DROP falha com
+  // "FOREIGN KEY constraint failed" quando há dados em tables que referenciam
+  // cards, porque o knex não consegue desligar a pragma dentro da transação
+  // da migration. O ADD COLUMN nativo é transacional, preserva os dados e o
+  // DEFAULT preenche as linhas existentes.
+  //
+  // A cláusula REFERENCES fica de fora porque o SQLite a rejeita em ADD COLUMN
+  // com default não-nulo ("Cannot add a REFERENCES column with non-NULL
+  // default value") — e a única alternativa seria o rebuild acima, inseguro
+  // com dados reais. A integridade do board segue garantida pelos services:
+  // board validado na criação do card e board com cards não pode ser
+  // excluído nem desassociado do projeto.
+  // DDL não aceita binding para o DEFAULT: interpola o id (integer vindo do
+  // insert acima, validado) diretamente.
+  if (!Number.isInteger(mainBoardId) || mainBoardId < 1) {
+    throw new Error(`Invalid Main board id: ${mainBoardId}`);
+  }
+  await knex.raw(`ALTER TABLE cards ADD COLUMN board_id INTEGER NOT NULL DEFAULT ${mainBoardId}`);
   await knex.raw('CREATE INDEX idx_cards_board_id ON cards(board_id)');
 }
 
 export async function down(knex: Knex): Promise<void> {
-  await knex.schema.alterTable('cards', (table) => {
-    table.dropColumn('board_id');
-  });
+  // DROP COLUMN nativo (raw) — o alterTable do knex recriaria a tabela com os
+  // mesmos riscos do up(). O índice precisa sair antes: o SQLite não permite
+  // dropar coluna indexada.
+  await knex.raw('DROP INDEX IF EXISTS idx_cards_board_id');
+  await knex.raw('ALTER TABLE cards DROP COLUMN board_id');
   await knex.schema.dropTable('project_boards');
   await knex.schema.dropTable('board_transitions');
   await knex.schema.dropTable('board_statuses');

@@ -58,7 +58,7 @@ describe('Boards migration seed', () => {
     expect(await listProjectIdsByBoardId(main.id)).toEqual([]);
   });
 
-  it('adds cards.board_id as NOT NULL with the Main board as default and FK to boards', async () => {
+  it('adds cards.board_id as NOT NULL with the Main board as default', async () => {
     const main = await getMainBoard();
     const knex = getKnex();
 
@@ -69,9 +69,11 @@ describe('Boards migration seed', () => {
     // O SQLite reporta o default com aspas (ex.: "'1'")
     expect(String(boardIdColumn.dflt_value).replace(/'/g, '')).toBe(String(main.id));
 
-    // A coluna referencia a tabela boards
+    // Sem FK declarada: o SQLite rejeita ADD COLUMN com REFERENCES e default
+    // não-nulo (e o rebuild do alterTable é inseguro com dados reais — ver
+    // comentário na migration). A integridade é garantida pelos services.
     const fk = await knex.raw('PRAGMA foreign_key_list(cards)');
     const boardFk = fk.find((column: { table: string; from: string }) => column.table === 'boards');
-    expect(boardFk).toMatchObject({ from: 'board_id', to: 'id' });
+    expect(boardFk).toBeUndefined();
   });
 });
