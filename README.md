@@ -120,7 +120,7 @@ The lookup (`find_project_by_repository` / `GET /api/projects/by-repository?remo
 | `path` | TEXT | NOT NULL |
 | `status` | TEXT | NOT NULL, DEFAULT 'todo' (a status slug of the card's board, or 'creating') |
 | `project_id` | INTEGER | NOT NULL, FOREIGN KEY REFERENCES projects(id) |
-| `board_id` | INTEGER | Nullable in SQLite; required by the service layer (every card belongs to a project x board pair) |
+| `board_id` | INTEGER | NOT NULL, DEFAULT = id do board `Main` (set by the boards migration), FOREIGN KEY REFERENCES boards(id) |
 | `created_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | `updated_at` | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 
@@ -192,8 +192,10 @@ Primary key: `(project_id, board_id)`.
 
 **Migration/backfill**: the boards migration seeds a `Main` board with the
 classic statuses (`todo`, `in_progress`, `done`) and all six transitions
-between them (preserving the previous free-form behavior), associates it with
-every existing project and backfills `cards.board_id`. New projects start
+between them (preserving the previous free-form behavior) and associates it
+with every existing project. `cards.board_id` is added as `NOT NULL DEFAULT`
+pointing to that board, so the SQLite default itself backfills existing cards
+(and covers any direct insert that omits the column). New projects start
 without boards — associate a board via the project page to create cards.
 
 **`comments`**

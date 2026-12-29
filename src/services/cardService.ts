@@ -136,7 +136,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
 
   const content = await readCardFile(card.path);
   const links = await getCardLinks(card.id);
-  const board = card.board_id ? await getBoardWithDefinition(card.board_id) : null;
+  const board = await getBoardWithDefinition(card.board_id);
 
   const comments = await listComments(card.id);
   const commentsWithContent = [];
@@ -188,9 +188,9 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
   // inicial do board (ou um status válido informado junto com o título).
   const isFinalize = existing.status === 'creating' && dbUpdate.title !== undefined;
   if (isFinalize) {
-    const board = existing.board_id ? await getBoardWithDefinition(existing.board_id) : null;
+    const board = await getBoardWithDefinition(existing.board_id);
     if (!board) {
-      throw new BoardError(`Card with id ${id} has no board and cannot be finalized`);
+      throw new BoardError(`Board with id ${existing.board_id} not found`, 404);
     }
 
     let target = getInitialStatus(board.statuses).slug;
@@ -212,11 +212,7 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
         `A preliminary card must be finalized with a title before changing its status`
       );
     }
-    if (existing.board_id) {
-      await validateStatusTransition(existing.board_id, existing.status, dbUpdate.status);
-    } else {
-      throw new BoardError(`Card with id ${id} has no board`);
-    }
+    await validateStatusTransition(existing.board_id, existing.status, dbUpdate.status);
   }
 
   // Compute the final path for a 'creating' card being finalized BEFORE the

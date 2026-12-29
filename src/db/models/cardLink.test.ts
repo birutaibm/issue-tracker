@@ -13,6 +13,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../../__tests__/test-db.js';
 
 describe('CardLink Model', () => {
@@ -37,7 +38,7 @@ describe('CardLink Model', () => {
   const createTestCard = async (projectId: number, title: string, path: string) => {
     const knex = await getTestKnex();
     const [card] = await knex('cards')
-      .insert({ title, path, project_id: projectId })
+      .insert({ title, path, project_id: projectId, board_id: await createTestBoard() })
       .returning('*');
     return card;
   };

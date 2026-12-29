@@ -103,7 +103,14 @@ export async function deleteProject(id: number): Promise<boolean> {
 
   await knex.transaction(async (trx) => {
     if (cardIds.length > 0) {
+      // comments e attachments têm ON DELETE CASCADE; card_links não tem
+      // cascade e as FKs são enforçadas (better-sqlite3), então os links dos
+      // cards do projeto precisam sair antes dos próprios cards.
       await trx('comments').whereIn('card_id', cardIds).delete();
+      await trx('card_links')
+        .whereIn('from_card_id', cardIds)
+        .orWhereIn('to_card_id', cardIds)
+        .delete();
     }
     await trx('repositories').where({ project_id: id }).delete();
     await trx('project_boards').where({ project_id: id }).delete();

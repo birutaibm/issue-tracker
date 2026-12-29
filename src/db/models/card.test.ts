@@ -12,6 +12,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../../__tests__/test-db.js';
 import { CreateCardInput } from './card.js';
 
@@ -24,8 +25,12 @@ describe('Card Model', () => {
     await teardownTestDatabase();
   });
 
+  // cards.board_id é NOT NULL com FK enforçada — todo card precisa de um board.
+  let boardId: number;
+
   beforeEach(async () => {
     await truncateTestTables();
+    boardId = await createTestBoard();
   });
 
   let projectCounter = 0;
@@ -49,6 +54,7 @@ describe('Card Model', () => {
         title: 'Test Card',
         path: 'projects/test-project/cards/test-card.md',
         project_id: project.id,
+        board_id: boardId,
       };
       const card = await createCard(input);
 
@@ -56,6 +62,7 @@ describe('Card Model', () => {
         title: 'Test Card',
         path: 'projects/test-project/cards/test-card.md',
         project_id: project.id,
+        board_id: boardId,
         status: 'todo',
       });
       expect(card.id).toBeDefined();
@@ -69,6 +76,7 @@ describe('Card Model', () => {
         title: 'Test Card',
         path: 'projects/test-project/cards/test-card.md',
         project_id: project.id,
+        board_id: boardId,
         status: 'in_progress',
       };
       const card = await createCard(input);
@@ -82,11 +90,13 @@ describe('Card Model', () => {
         title: 'Card 1',
         path: 'projects/test/cards/card-1.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const card2 = await createCard({
         title: 'Card 2',
         path: 'projects/test/cards/card-2.md',
         project_id: project.id,
+        board_id: boardId,
       });
 
       expect(card2.id).toBe(card1.id + 1);
@@ -100,6 +110,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const found = await getCardById(created.id);
 
@@ -119,6 +130,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test-card.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const found = await getCardByPath('projects/test/cards/test-card.md');
 
@@ -143,18 +155,21 @@ describe('Card Model', () => {
         title: 'Card 1',
         path: 'projects/test/cards/card-1.md',
         project_id: project.id,
+        board_id: boardId,
       });
       await new Promise((resolve) => setTimeout(resolve, 1100));
       const card2 = await createCard({
         title: 'Card 2',
         path: 'projects/test/cards/card-2.md',
         project_id: project.id,
+        board_id: boardId,
       });
       await new Promise((resolve) => setTimeout(resolve, 1100));
       const card3 = await createCard({
         title: 'Card 3',
         path: 'projects/test/cards/card-3.md',
         project_id: project.id,
+        board_id: boardId,
       });
 
       const cards = await listCards();
@@ -176,16 +191,19 @@ describe('Card Model', () => {
         title: 'Card 1',
         path: 'projects/test/cards/card-1.md',
         project_id: project1.id,
+        board_id: boardId,
       });
       await createCard({
         title: 'Card 2',
         path: 'projects/test/cards/card-2.md',
         project_id: project1.id,
+        board_id: boardId,
       });
       await createCard({
         title: 'Card 3',
         path: 'projects/project-2/cards/card-3.md',
         project_id: p2.id,
+        board_id: boardId,
       });
 
       const cardsProject1 = await listCards(project1.id);
@@ -209,6 +227,7 @@ describe('Card Model', () => {
         title: 'Original',
         path: 'projects/test/cards/original.md',
         project_id: project.id,
+        board_id: boardId,
       });
       await new Promise((resolve) => setTimeout(resolve, 2100));
       const updated = await updateCard(created.id, { title: 'Updated' });
@@ -225,6 +244,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project.id,
+        board_id: boardId,
         status: 'todo',
       });
       await new Promise((resolve) => setTimeout(resolve, 2100));
@@ -239,6 +259,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/original.md',
         project_id: project.id,
+        board_id: boardId,
       });
       await new Promise((resolve) => setTimeout(resolve, 2100));
       const updated = await updateCard(created.id, { path: 'projects/test/cards/updated.md' });
@@ -257,6 +278,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project1.id,
+        board_id: boardId,
       });
       const updated = await updateCard(created.id, { project_id: project2.id });
 
@@ -269,6 +291,7 @@ describe('Card Model', () => {
         title: 'Original',
         path: 'projects/test/cards/original.md',
         project_id: project.id,
+        board_id: boardId,
         status: 'todo',
       });
       await new Promise((resolve) => setTimeout(resolve, 2100));
@@ -294,6 +317,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const updated = await updateCard(created.id, {});
 
@@ -308,6 +332,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const result = await deleteCard(created.id);
 
@@ -328,6 +353,7 @@ describe('Card Model', () => {
         title: 'Test',
         path: 'projects/test/cards/test.md',
         project_id: project.id,
+        board_id: boardId,
       });
       const knex = await getTestKnex();
       await knex('comments').insert({ card_id: card.id });

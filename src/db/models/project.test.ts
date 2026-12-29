@@ -12,6 +12,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../../__tests__/test-db.js';
 import { CreateProjectInput } from './project.js';
 
@@ -185,6 +186,7 @@ describe('Project Model', () => {
         title: 'Card 1',
         path: 'projects/test/cards/card-1.md',
         project_id: project.id,
+        board_id: await createTestBoard(),
       });
 
       await deleteProject(project.id);

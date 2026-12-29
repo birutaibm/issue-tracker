@@ -10,6 +10,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../../__tests__/test-db.js';
 import type { CreateAttachmentInput } from './attachment.js';
 
@@ -44,6 +45,7 @@ describe('Attachment Model', () => {
         title: 'Test Card',
         path: 'projects/test-project/cards/test-card.md',
         project_id: projectId,
+        board_id: await createTestBoard(),
       })
       .returning('*');
     return card;
@@ -131,6 +133,7 @@ describe('Attachment Model', () => {
           title: 'Card 2',
           path: 'projects/test-project/cards/card-2.md',
           project_id: project.id,
+          board_id: await createTestBoard(),
         })
         .returning('*');
 

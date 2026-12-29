@@ -56,13 +56,6 @@ export async function up(knex: Knex): Promise<void> {
     table.primary(['project_id', 'board_id']);
   });
 
-  await knex.schema.alterTable('cards', (table) => {
-    // Nullable no SQLite (ADD COLUMN não aceita NOT NULL sem default); a
-    // obrigatoriedade do par project x board é reforçada pela camada de serviço.
-    table.integer('board_id');
-  });
-  await knex.raw('CREATE INDEX idx_cards_board_id ON cards(board_id)');
-
   // Board default para os dados existentes: mesmos statuses de hoje
   // (todo/in_progress/done) com transições livres entre eles, associado a
   // todos os projetos já existentes e fazendo backfill dos cards.
@@ -99,7 +92,19 @@ export async function up(knex: Knex): Promise<void> {
     );
   }
 
-  await knex('cards').update({ board_id: mainBoardId });
+  // Coluna de board do card, adicionada ao final: NOT NULL com o board Main
+  // como default. O default faz o backfill dos cards existentes (SQLite preenche
+  // a nova coluna com o DEFAULT) e garante que todo card aponte para um board
+  // também em inserts diretos no banco, sem depender da camada de serviço.
+  await knex.schema.alterTable('cards', (table) => {
+    table
+      .integer('board_id')
+      .notNullable()
+      .defaultTo(mainBoardId)
+      .references('id')
+      .inTable('boards');
+  });
+  await knex.raw('CREATE INDEX idx_cards_board_id ON cards(board_id)');
 }
 
 export async function down(knex: Knex): Promise<void> {

@@ -203,6 +203,24 @@ describe('Project Service', () => {
       expect(cards).toHaveLength(0);
     });
 
+    it('should delete a project whose cards have relationships between them', async () => {
+      // Regressão: as FKs são enforçadas e card_links não tem cascade —
+      // os links dos cards precisam ser removidos junto com o projeto.
+      const { project, board } = await createTestProjectWithBoard('Test Project');
+      const cardA = await createCard(project.id, board.id, 'Card A', 'Description A');
+      const cardB = await createCard(project.id, board.id, 'Card B', 'Description B');
+
+      const { linkCards } = await import('../services/cardLinkService.js');
+      await linkCards(cardA.id, cardB.id, 'blocks');
+
+      const deleted = await deleteProject(project.id);
+      expect(deleted).toBe(true);
+
+      const knex = (await import('../db/client.js')).getKnex();
+      const links = await knex('card_links');
+      expect(links).toHaveLength(0);
+    });
+
     it('should remove project directory', async () => {
       const { project, board } = await createTestProjectWithBoard('Test Project');
       const card = await createCard(project.id, board.id, 'Test Card', 'Description');

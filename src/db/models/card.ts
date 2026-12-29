@@ -12,7 +12,8 @@ export interface Card {
   path: string;
   status: CardStatus;
   project_id: number;
-  board_id: number | null;
+  /** Board do card (par project x board); NOT NULL no banco. */
+  board_id: number;
   created_at: string;
   updated_at: string;
 }
@@ -21,7 +22,7 @@ export interface CreateCardInput {
   title: string | null;
   path: string;
   project_id: number;
-  board_id?: number | null;
+  board_id?: number;
   status?: CardStatus;
 }
 

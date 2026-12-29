@@ -3,11 +3,14 @@ import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test
 import { setupTestDatabase, teardownTestDatabase } from '../__tests__/test-db.js';
 import { listBoards } from '../services/boardService.js';
 import { listProjectIdsByBoardId } from '../db/models/board.js';
+import { getKnex } from '../db/client.js';
 
 /**
  * A migration de boards deve semear um board 'Main' com os statuses clássicos
  * (todo/in_progress/done), transições livres entre eles e associado aos
  * projetos existentes — garantindo compatibilidade com dados pré-boards.
+ * A coluna cards.board_id entra como NOT NULL com o board Main como default
+ * (o default faz o backfill dos cards existentes).
  */
 describe('Boards migration seed', () => {
   beforeAll(async () => {
@@ -21,11 +24,15 @@ describe('Boards migration seed', () => {
     await teardownTestEnvironment();
   });
 
-  it('seeds the Main board with the classic statuses and free transitions', async () => {
+  async function getMainBoard() {
     const boards = await listBoards();
     expect(boards).toHaveLength(1);
+    return boards[0];
+  }
 
-    const main = boards[0];
+  it('seeds the Main board with the classic statuses and free transitions', async () => {
+    const main = await getMainBoard();
+
     expect(main.title).toBe('Main');
     expect(main.statuses.map((s) => s.slug)).toEqual(['todo', 'in_progress', 'done']);
     expect(main.statuses.map((s) => s.label)).toEqual(['Todo', 'In Progress', 'Done']);
@@ -49,5 +56,22 @@ describe('Boards migration seed', () => {
 
     // Sem projetos existentes, o board default não fica associado a nada
     expect(await listProjectIdsByBoardId(main.id)).toEqual([]);
+  });
+
+  it('adds cards.board_id as NOT NULL with the Main board as default and FK to boards', async () => {
+    const main = await getMainBoard();
+    const knex = getKnex();
+
+    const info = await knex.raw('PRAGMA table_info(cards)');
+    const boardIdColumn = info.find((column: { name: string }) => column.name === 'board_id');
+    expect(boardIdColumn).toBeDefined();
+    expect(boardIdColumn.notnull).toBe(1);
+    // O SQLite reporta o default com aspas (ex.: "'1'")
+    expect(String(boardIdColumn.dflt_value).replace(/'/g, '')).toBe(String(main.id));
+
+    // A coluna referencia a tabela boards
+    const fk = await knex.raw('PRAGMA foreign_key_list(cards)');
+    const boardFk = fk.find((column: { table: string; from: string }) => column.table === 'boards');
+    expect(boardFk).toMatchObject({ from: 'board_id', to: 'id' });
   });
 });

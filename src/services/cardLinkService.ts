@@ -121,7 +121,7 @@ export async function getCardLinks(cardId: number): Promise<CardLinks> {
         id: Number(card.id),
         title: card.title ?? '',
         status: card.status as CardStatus,
-        board_id: Number(card.board_id ?? 0),
+        board_id: Number(card.board_id),
       });
     }
   }
