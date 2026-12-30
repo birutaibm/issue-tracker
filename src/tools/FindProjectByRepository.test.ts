@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import FindProjectByRepository from './FindProjectByRepository.js';
 import RepositoryAdder from './RepositoryAdder.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
 import {
   setupTestDatabase,
@@ -13,6 +12,7 @@ import {
   TEST_BASE_DIR,
   setupTestEnvironment,
   teardownTestEnvironment,
+  createTestProjectWithBoard,
 } from '../__tests__/test-utils.js';
 import { rm } from 'fs/promises';
 
@@ -34,8 +34,8 @@ describe('FindProjectByRepository Tool', () => {
   });
 
   it('should find the project that gathers the cards of a repository', async () => {
-    const project = await createProject('Test Project');
-    await createCard(project.id, 'Card 1', 'Description 1');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
+    await createCard(project.id, board.id, 'Card 1', 'Description 1');
     await RepositoryAdder.execute({
       project_id: project.id,
       remote_url: 'git@github.com:acme/web.git',

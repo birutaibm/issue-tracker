@@ -23,7 +23,9 @@ const projectCard = (id: number, title: string, status: Card['status'] = 'todo')
   title,
   status,
   project_id: 1,
+  board_id: 1,
   path: `projects/test/cards/card-${id}.md`,
+  content: '',
   created_at: '2026-12-25T10:00:00Z',
   updated_at: '2026-12-25T10:00:00Z',
 });

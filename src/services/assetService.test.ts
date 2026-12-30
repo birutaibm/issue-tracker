@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll } from '@jest/globals';
 import { getAssetPath, serveAsset } from '../services/assetService.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -19,10 +22,10 @@ describe('Asset Service', () => {
   beforeEach(async () => {
     await setupTestEnvironment();
     await setupTestDatabase();
-    const project = await createProject('Test Project');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
     projectId = project.id;
     projectSlug = project.path.split('/').pop() || 'test-project';
-    const card = await createCard(projectId, 'Test Card', 'Description');
+    const card = await createCard(projectId, board.id, 'Test Card', 'Description');
     cardSlug = card.path.split('/').pop()?.replace('.md', '') || 'test-card';
 
     // Create asset directory and test file

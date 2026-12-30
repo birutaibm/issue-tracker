@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createProjectWithMainBoard, createCardInBoard, openCard } from './helpers';
 
 test.describe('E2E - Attachments', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,31 +12,14 @@ test.describe('E2E - Attachments', () => {
     projectTitle: string,
     cardTitle: string
   ) {
-    // Create project
-    await page.click('button:has-text("New Project")');
-    await page.fill('input#title', projectTitle);
-    await page.click('button:has-text("Create")');
-    await expect(page.locator(`text=${projectTitle}`).first()).toBeVisible();
-
-    // Open project
-    const projectCard = page.locator('.project-card', { hasText: projectTitle });
-    await projectCard.locator('a:has-text("Open")').first().click();
-    await expect(page.locator('h2:has-text("' + projectTitle + '")')).toBeVisible();
+    // Create project with a board associated (cards belong to a project x board pair)
+    await createProjectWithMainBoard(page, projectTitle);
 
     // Create card
-    await page.click('button:has-text("New Card")');
-
-    await page.fill('input#title', cardTitle);
-    await page.fill('textarea#content', 'Card description');
-    await page.click('button:has-text("Create")');
-
-    // Modal closes, card appears in list
-    await expect(page.locator(`text=${cardTitle}`).first()).toBeVisible();
+    await createCardInBoard(page, cardTitle);
 
     // Open card detail
-    const cardItem = page.locator('.card-item', { hasText: cardTitle });
-    await cardItem.first().click();
-    await expect(page.locator('h2:has-text("' + cardTitle + '")')).toBeVisible();
+    await openCard(page, cardTitle);
   }
 
   test('upload a text attachment via card edit form and view it in card detail', async ({

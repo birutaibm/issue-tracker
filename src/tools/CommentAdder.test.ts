@@ -5,6 +5,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../__tests__/test-db.js';
 import { ensureBaseDir } from '../services/FileSystem.js';
 import {
@@ -50,6 +51,7 @@ describe('CommentAdder Tool', () => {
         title: 'Test Card',
         path: 'projects/test-project/cards/test-card.md',
         project_id: projectId,
+        board_id: await createTestBoard(),
       })
       .returning('*');
     return card;

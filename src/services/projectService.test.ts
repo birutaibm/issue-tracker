@@ -13,6 +13,7 @@ import {
   TEST_BASE_DIR,
   setupTestEnvironment,
   teardownTestEnvironment,
+  createTestProjectWithBoard,
 } from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
@@ -44,23 +45,16 @@ describe('Project Service', () => {
       expect(projects).toEqual([]);
     });
 
-    it('should exclude creating cards from cardCounts', async () => {
-      const project = await createProject('Test Project');
-      const { createCard } = await import('../services/cardService.js');
+    it('should exclude creating cards from cardCount', async () => {
+      const { project, board } = await createTestProjectWithBoard('Test Project');
 
-      await createCard(project.id, null, '', 'creating');
-      await createCard(project.id, 'Card 1', 'Description 1');
+      await createCard(project.id, board.id, null, '', 'creating');
+      await createCard(project.id, board.id, 'Card 1', 'Description 1');
 
       const projects = await listProjects();
-      const found = projects.find((p) => p.id === project.id) as unknown as {
-        cardCounts: { todo: number; in_progress: number; done: number };
-      };
+      const found = projects.find((p) => p.id === project.id);
 
-      expect(found.cardCounts).toEqual({
-        todo: 1,
-        in_progress: 0,
-        done: 0,
-      });
+      expect(found?.cardCount).toBe(1);
     });
 
     it('should return projects ordered by created_at desc', async () => {
@@ -122,22 +116,18 @@ describe('Project Service', () => {
   });
 
   describe('getProjectWithCards', () => {
-    it('should return project with cards and counts', async () => {
-      const project = await createProject('Test Project');
-      const { createCard } = await import('../services/cardService.js');
+    it('should return project with cards and the total card count', async () => {
+      const { project, board } = await createTestProjectWithBoard('Test Project');
 
-      await createCard(project.id, 'Card 1', 'Description 1');
-      await createCard(project.id, 'Card 2', 'Description 2');
+      await createCard(project.id, board.id, 'Card 1', 'Description 1');
+      await createCard(project.id, board.id, 'Card 2', 'Description 2');
 
       const projectWithCards = await getProjectWithCards(project.id);
 
       expect(projectWithCards).not.toBeNull();
       expect(projectWithCards?.cards).toHaveLength(2);
-      expect(projectWithCards?.cardCounts).toEqual({
-        todo: 2,
-        in_progress: 0,
-        done: 0,
-      });
+      expect(projectWithCards?.cardCount).toBe(2);
+      expect(projectWithCards?.cards.map((c) => c.board_id)).toEqual([board.id, board.id]);
     });
 
     it('should return null for non-existent project', async () => {
@@ -145,14 +135,13 @@ describe('Project Service', () => {
       expect(project).toBeNull();
     });
 
-    it('should exclude creating cards from the cards list and cardCounts', async () => {
-      const project = await createProject('Test Project');
-      const { createCard } = await import('../services/cardService.js');
+    it('should exclude creating cards from the cards list and cardCount', async () => {
+      const { project, board } = await createTestProjectWithBoard('Test Project');
 
       // Preliminary creating card (null title) - should be excluded
-      await createCard(project.id, null, '', 'creating');
-      await createCard(project.id, 'Card 1', 'Description 1');
-      await createCard(project.id, 'Card 2', 'Description 2');
+      await createCard(project.id, board.id, null, '', 'creating');
+      await createCard(project.id, board.id, 'Card 1', 'Description 1');
+      await createCard(project.id, board.id, 'Card 2', 'Description 2');
 
       const projectWithCards = await getProjectWithCards(project.id);
 
@@ -162,11 +151,7 @@ describe('Project Service', () => {
         'Card 1',
         'Card 2',
       ]);
-      expect(projectWithCards?.cardCounts).toEqual({
-        todo: 2,
-        in_progress: 0,
-        done: 0,
-      });
+      expect(projectWithCards?.cardCount).toBe(2);
     });
   });
 
@@ -204,8 +189,8 @@ describe('Project Service', () => {
     });
 
     it('should delete cards and comments of the project', async () => {
-      const project = await createProject('Test Project');
-      const card = await createCard(project.id, 'Test Card', 'Description');
+      const { project, board } = await createTestProjectWithBoard('Test Project');
+      const card = await createCard(project.id, board.id, 'Test Card', 'Description');
       await createComment(card.id, 'Comment 1');
 
       const deleted = await deleteProject(project.id);
@@ -218,9 +203,27 @@ describe('Project Service', () => {
       expect(cards).toHaveLength(0);
     });
 
+    it('should delete a project whose cards have relationships between them', async () => {
+      // Regressão: as FKs são enforçadas e card_links não tem cascade —
+      // os links dos cards precisam ser removidos junto com o projeto.
+      const { project, board } = await createTestProjectWithBoard('Test Project');
+      const cardA = await createCard(project.id, board.id, 'Card A', 'Description A');
+      const cardB = await createCard(project.id, board.id, 'Card B', 'Description B');
+
+      const { linkCards } = await import('../services/cardLinkService.js');
+      await linkCards(cardA.id, cardB.id, 'blocks');
+
+      const deleted = await deleteProject(project.id);
+      expect(deleted).toBe(true);
+
+      const knex = (await import('../db/client.js')).getKnex();
+      const links = await knex('card_links');
+      expect(links).toHaveLength(0);
+    });
+
     it('should remove project directory', async () => {
-      const project = await createProject('Test Project');
-      const card = await createCard(project.id, 'Test Card', 'Description');
+      const { project, board } = await createTestProjectWithBoard('Test Project');
+      const card = await createCard(project.id, board.id, 'Test Card', 'Description');
       await createComment(card.id, 'Comment 1');
 
       const projectPath = project.path;

@@ -2,13 +2,16 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/glo
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { createExpressApp } from './index.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
 } from '../__tests__/test-db.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
 import type { CardLinks } from '../shared/types.js';
 
@@ -16,6 +19,7 @@ describe('Card link HTTP routes', () => {
   let server: Server | undefined;
   let baseUrl: string;
   let projectId: number;
+  let boardId: number;
   let cardAId: number;
   let cardBId: number;
   let cardCId: number;
@@ -37,10 +41,12 @@ describe('Card link HTTP routes', () => {
 
   beforeEach(async () => {
     await truncateTestTables();
-    projectId = (await createProject('Test Project')).id;
-    const cardA = await createCard(projectId, 'Card A', 'Description A');
-    const cardB = await createCard(projectId, 'Card B', 'Description B');
-    const cardC = await createCard(projectId, 'Card C', 'Description C');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
+    projectId = project.id;
+    boardId = board.id;
+    const cardA = await createCard(projectId, boardId, 'Card A', 'Description A');
+    const cardB = await createCard(projectId, boardId, 'Card B', 'Description B');
+    const cardC = await createCard(projectId, boardId, 'Card C', 'Description C');
     cardAId = cardA.id;
     cardBId = cardB.id;
     cardCId = cardC.id;
@@ -200,8 +206,13 @@ describe('Card link HTTP routes', () => {
   });
 
   it('POST rejects links between different projects', async () => {
-    const otherProject = await createProject('Other Project');
-    const otherCard = await createCard(otherProject.id, 'Other Card', 'Other description');
+    const other = await createTestProjectWithBoard('Other Project');
+    const otherCard = await createCard(
+      other.project.id,
+      other.board.id,
+      'Other Card',
+      'Other description'
+    );
 
     const response = await postLink(cardAId, { type: 'related', target_card_id: otherCard.id });
     expect(response.status).toBe(400);

@@ -2,28 +2,25 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '@/api/client';
 import type {
-  Project,
+  ProjectWithCardCount,
   ProjectWithCards,
   CreateProjectInput,
   UpdateProjectInput,
 } from '@shared/types';
 
 export const useProjectsStore = defineStore('projects', () => {
-  const projects = ref<Project[]>([]);
+  const projects = ref<ProjectWithCardCount[]>([]);
   const currentProject = ref<ProjectWithCards | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
 
-  const cardCounts = computed(() => {
-    if (!currentProject.value) return { todo: 0, in_progress: 0, done: 0 };
-    return currentProject.value.cardCounts;
-  });
+  const cardCount = computed(() => currentProject.value?.cardCount ?? 0);
 
   async function fetchProjects() {
     loading.value = true;
     error.value = null;
     try {
-      const response = await api.get<Project[]>('/projects');
+      const response = await api.get<ProjectWithCardCount[]>('/projects');
       projects.value = response.data;
     } catch (err) {
       error.value = 'Failed to load projects';
@@ -112,7 +109,7 @@ export const useProjectsStore = defineStore('projects', () => {
     currentProject,
     loading,
     error,
-    cardCounts,
+    cardCount,
     fetchProjects,
     fetchProject,
     createProject,

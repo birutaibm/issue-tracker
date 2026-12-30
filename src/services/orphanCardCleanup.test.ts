@@ -11,6 +11,7 @@ import {
   teardownTestDatabase,
   truncateTestTables,
   getTestKnex,
+  createTestBoard,
 } from '../__tests__/test-db.js';
 
 describe('Orphan Card Cleanup', () => {
@@ -83,6 +84,7 @@ describe('Orphan Card Cleanup', () => {
         path: 'projects/test-project/cards/old-todo.md',
         status: 'todo',
         project_id: projectId,
+        board_id: await createTestBoard(),
         created_at: toDbDateTime(oldDate),
         updated_at: toDbDateTime(oldDate),
       });

@@ -3,6 +3,7 @@ import projectCreator from './ProjectCreator.js';
 import cardCreator from './CardCreator.js';
 import projectLister from './ProjectLister.js';
 import cardLister from './CardLister.js';
+import boardLister from './BoardLister.js';
 import commentAdder from './CommentAdder.js';
 import attachmentAdder from './AttachmentAdder.js';
 import attachmentLister from './AttachmentLister.js';
@@ -35,6 +36,7 @@ const tools: Record<string, Tool> = {
   create_card: cardCreator,
   list_projects: projectLister,
   list_cards: cardLister,
+  list_boards: boardLister,
   add_comment: commentAdder,
   add_attachment: attachmentAdder,
   list_attachments: attachmentLister,

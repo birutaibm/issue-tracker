@@ -2,19 +2,23 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/glo
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { createExpressApp } from './index.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
 } from '../__tests__/test-db.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
 
 describe('Attachment HTTP routes', () => {
   let server: Server | undefined;
   let baseUrl: string;
   let projectId: number;
+  let boardId: number;
   let cardId: number;
 
   beforeAll(async () => {
@@ -34,9 +38,10 @@ describe('Attachment HTTP routes', () => {
 
   beforeEach(async () => {
     await truncateTestTables();
-    const project = await createProject('Test Project');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
     projectId = project.id;
-    const card = await createCard(projectId, 'Test Card', 'Description');
+    boardId = board.id;
+    const card = await createCard(projectId, boardId, 'Test Card', 'Description');
     cardId = card.id;
   });
 

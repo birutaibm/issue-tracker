@@ -5,6 +5,7 @@ import {
   setupTestDatabase,
   teardownTestDatabase,
   truncateTestTables,
+  createTestBoard,
 } from '../__tests__/test-db.js';
 import { ensureBaseDir } from '../services/FileSystem.js';
 import {
@@ -54,6 +55,7 @@ describe('CardReader Tool', () => {
         title,
         path,
         project_id: projectId,
+        board_id: await createTestBoard(),
       })
       .returning('*');
     return card;

@@ -1,6 +1,10 @@
 import { getKnex } from '../client.js';
 
-export type CardStatus = 'todo' | 'in_progress' | 'done' | 'creating';
+/**
+ * Status de um card: slug de um status do board do card, ou 'creating'
+ * (status de sistema para cards preliminares).
+ */
+export type CardStatus = string;
 
 export interface Card {
   id: number;
@@ -8,6 +12,8 @@ export interface Card {
   path: string;
   status: CardStatus;
   project_id: number;
+  /** Board do card (par project x board); NOT NULL no banco. */
+  board_id: number;
   created_at: string;
   updated_at: string;
 }
@@ -16,6 +22,7 @@ export interface CreateCardInput {
   title: string | null;
   path: string;
   project_id: number;
+  board_id?: number;
   status?: CardStatus;
 }
 

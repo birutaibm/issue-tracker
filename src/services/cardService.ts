@@ -1,5 +1,5 @@
 import { getKnex } from '../db/client.js';
-import type { Card, CardLinks, UpdateCardInput } from '../shared/types.js';
+import type { Card, CardLinks, UpdateCardInput, BoardWithDefinition } from '../shared/types.js';
 import type { Card as DbCard } from '../db/models/card.js';
 import type { CardStatus } from '../shared/types.js';
 
@@ -13,6 +13,7 @@ interface CardWithContent extends Card {
     updated_at: string;
   }[];
   links: CardLinks;
+  board?: BoardWithDefinition | null;
   project_slug?: string;
   slug?: string;
 }
@@ -27,15 +28,46 @@ export async function listCards(projectId: number): Promise<Card[]> {
 
 export async function createCard(
   projectId: number,
+  boardId: number,
   title: string | null,
   description: string,
-  status: CardStatus = 'todo'
+  status?: CardStatus
 ): Promise<Card> {
   const { getProjectById } = await import('./projectService.js');
+  const { getBoardWithDefinition, getInitialStatus, BoardError } =
+    await import('./boardService.js');
+  const { getProjectBoard } = await import('../db/models/board.js');
 
   const project = await getProjectById(projectId);
   if (!project) {
     throw new Error(`Project with id ${projectId} not found`);
+  }
+
+  // Cada card pertence a um par project x board: o par precisa existir.
+  const board = await getBoardWithDefinition(boardId);
+  if (!board) {
+    throw new Error(`Board with id ${boardId} not found`);
+  }
+  const association = await getProjectBoard(projectId, boardId);
+  if (!association) {
+    throw new BoardError(`Board '${board.title}' is not associated with project ${projectId}`);
+  }
+
+  let cardStatus: CardStatus;
+  if (status === 'creating') {
+    cardStatus = 'creating';
+  } else if (status === undefined || status === null) {
+    // Status inicial do board: o primeiro status por posição.
+    cardStatus = getInitialStatus(board.statuses).slug;
+  } else {
+    if (!board.statuses.some((s) => s.slug === status)) {
+      throw new BoardError(
+        `Invalid status '${status}' for board '${board.title}'. Valid statuses: ${board.statuses
+          .map((s) => s.slug)
+          .join(', ')}`
+      );
+    }
+    cardStatus = status;
   }
 
   const { generateSlug, ensureUniqueSlug, mountCardPath, writeCardFile } =
@@ -44,7 +76,7 @@ export async function createCard(
   let cardPath: string;
   let cardContent: string = '';
 
-  if (status !== 'creating') {
+  if (cardStatus !== 'creating') {
     const baseSlug = generateSlug(title ?? '');
     const cardSlug = await ensureUniqueSlug(baseSlug, async (slug) => {
       const existing = await getCardByPath(mountCardPath(project, slug));
@@ -68,8 +100,9 @@ export async function createCard(
       .insert({
         title,
         path: cardPath,
-        status,
+        status: cardStatus,
         project_id: projectId,
+        board_id: boardId,
       })
       .returning('*');
     return [c];
@@ -99,9 +132,11 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
     await import('../services/FileSystem.js');
   const { listComments } = await import('./commentService.js');
   const { getCardLinks } = await import('./cardLinkService.js');
+  const { getBoardWithDefinition } = await import('./boardService.js');
 
   const content = await readCardFile(card.path);
   const links = await getCardLinks(card.id);
+  const board = await getBoardWithDefinition(card.board_id);
 
   const comments = await listComments(card.id);
   const commentsWithContent = [];
@@ -125,6 +160,7 @@ export async function getCardWithContent(id: number): Promise<CardWithContent | 
     content,
     comments: commentsWithContent,
     links,
+    board,
     project_slug: projectSlug,
     slug: cardSlug,
   };
@@ -145,13 +181,46 @@ export async function updateCard(id: number, input: UpdateCardInput): Promise<Db
   if (!existing) return null;
 
   const { writeCardFile, moveCardFiles } = await import('../services/FileSystem.js');
+  const { getBoardWithDefinition, getInitialStatus, validateStatusTransition, BoardError } =
+    await import('./boardService.js');
+
+  // Um card 'creating' é finalizado quando recebe título. O status final é o
+  // inicial do board (ou um status válido informado junto com o título).
+  const isFinalize = existing.status === 'creating' && dbUpdate.title !== undefined;
+  if (isFinalize) {
+    const board = await getBoardWithDefinition(existing.board_id);
+    if (!board) {
+      throw new BoardError(`Board with id ${existing.board_id} not found`, 404);
+    }
+
+    let target = getInitialStatus(board.statuses).slug;
+    if (dbUpdate.status !== undefined && dbUpdate.status !== 'creating') {
+      if (!board.statuses.some((s) => s.slug === dbUpdate.status)) {
+        throw new BoardError(
+          `Invalid status '${dbUpdate.status}' for board '${board.title}'. Valid statuses: ${board.statuses
+            .map((s) => s.slug)
+            .join(', ')}`
+        );
+      }
+      target = dbUpdate.status;
+    }
+    dbUpdate.status = target;
+  } else if (dbUpdate.status !== undefined && dbUpdate.status !== existing.status) {
+    // Mudança de status de um card já existente: valida statuses e transições do board.
+    if (existing.status === 'creating') {
+      throw new BoardError(
+        `A preliminary card must be finalized with a title before changing its status`
+      );
+    }
+    await validateStatusTransition(existing.board_id, existing.status, dbUpdate.status);
+  }
 
   // Compute the final path for a 'creating' card being finalized BEFORE the
   // transaction. Reading the card table from a separate connection while a
   // write transaction holds an exclusive SQLite lock would deadlock.
   let cardPath = existing.path;
   let pathChanged = false;
-  if (existing.status === 'creating' && dbUpdate.status === 'todo' && dbUpdate.title) {
+  if (isFinalize) {
     const { generateSlug, ensureUniqueSlug, mountCardPath } =
       await import('../services/FileSystem.js');
     const { getProjectById } = await import('./projectService.js');

@@ -5,9 +5,12 @@ import {
   getAttachment,
   deleteAttachment,
 } from '../services/attachmentService.js';
-import { createProject } from '../services/projectService.js';
 import { createCard } from '../services/cardService.js';
-import { setupTestEnvironment, teardownTestEnvironment } from '../__tests__/test-utils.js';
+import {
+  setupTestEnvironment,
+  teardownTestEnvironment,
+  createTestProjectWithBoard,
+} from '../__tests__/test-utils.js';
 import {
   setupTestDatabase,
   teardownTestDatabase,
@@ -16,14 +19,16 @@ import {
 
 describe('Attachment Service', () => {
   let projectId: number;
+  let boardId: number;
   let cardId: number;
 
   beforeEach(async () => {
     await setupTestEnvironment();
     await setupTestDatabase();
-    const project = await createProject('Test Project');
+    const { project, board } = await createTestProjectWithBoard('Test Project');
     projectId = project.id;
-    const card = await createCard(projectId, 'Test Card', 'Description');
+    boardId = board.id;
+    const card = await createCard(projectId, boardId, 'Test Card', 'Description');
     cardId = card.id;
   });
 

@@ -11,7 +11,9 @@ import {
   TEST_BASE_DIR,
   setupTestEnvironment,
   teardownTestEnvironment,
+  createTestProjectWithBoard,
 } from '../__tests__/test-utils.js';
+import { createBoard, associateBoardWithProject } from '../services/boardService.js';
 import { rm } from 'fs/promises';
 
 describe('CardCreator Tool', () => {
@@ -31,19 +33,8 @@ describe('CardCreator Tool', () => {
     await ensureBaseDir();
   });
 
-  const createTestProject = async (title = 'Test Project') => {
-    const knex = await getTestKnex();
-    const [project] = await knex('projects')
-      .insert({
-        title,
-        path: `projects/${title.toLowerCase().replace(/\s+/g, '-')}`,
-      })
-      .returning('*');
-    return project;
-  };
-
-  it('should create a new card in existing project', async () => {
-    const project = await createTestProject();
+  it('should create a new card in existing project (single board auto-selected)', async () => {
+    const { project, board } = await createTestProjectWithBoard();
     const result = await CardCreator.execute({
       project_id: project.id,
       title: 'Test Card',
@@ -55,6 +46,7 @@ describe('CardCreator Tool', () => {
     expect(content).toMatchObject({
       title: 'Test Card',
       project_id: project.id,
+      board_id: board.id,
       status: 'todo',
     });
     expect(content.id).toBeDefined();
@@ -63,7 +55,7 @@ describe('CardCreator Tool', () => {
   });
 
   it('should create card file with markdown content', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     await CardCreator.execute({
       project_id: project.id,
       title: 'Test Card',
@@ -80,7 +72,7 @@ describe('CardCreator Tool', () => {
   });
 
   it('should create card with specified status', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     const result = await CardCreator.execute({
       project_id: project.id,
       title: 'Test Card',
@@ -92,8 +84,8 @@ describe('CardCreator Tool', () => {
     expect(content.status).toBe('in_progress');
   });
 
-  it('should default to todo status', async () => {
-    const project = await createTestProject();
+  it('should default to the board initial status', async () => {
+    const { project } = await createTestProjectWithBoard();
     const result = await CardCreator.execute({
       project_id: project.id,
       title: 'Test Card',
@@ -105,7 +97,7 @@ describe('CardCreator Tool', () => {
   });
 
   it('should generate unique slug for duplicate card titles', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     await CardCreator.execute({ project_id: project.id, title: 'Test Card', description: '1' });
     await CardCreator.execute({ project_id: project.id, title: 'Test Card', description: '2' });
     const result = await CardCreator.execute({
@@ -118,6 +110,73 @@ describe('CardCreator Tool', () => {
     expect(content.path).toContain('test-card-2.md');
   });
 
+  it('should use the informed board_id when the project has multiple boards', async () => {
+    const { project } = await createTestProjectWithBoard();
+    const second = await createBoard({
+      title: 'Second Board',
+      statuses: [
+        { slug: 'new', label: 'New' },
+        { slug: 'closed', label: 'Closed' },
+      ],
+      transitions: [{ from_slug: 'new', to_slug: 'closed' }],
+    });
+    await associateBoardWithProject(project.id, second.id);
+
+    const result = await CardCreator.execute({
+      project_id: project.id,
+      board_id: second.id,
+      title: 'Card in second board',
+      description: 'Description',
+    });
+    const content = JSON.parse(result.content[0].text);
+    expect(content).toMatchObject({ board_id: second.id, status: 'new' });
+
+    await expect(
+      CardCreator.execute({
+        project_id: project.id,
+        title: 'No board',
+        description: 'Description',
+      })
+    ).rejects.toThrow(/has multiple boards; pass one of them as board_id/);
+  });
+
+  it('should throw error when the project has no boards', async () => {
+    const { createProject } = await import('../services/projectService.js');
+    const project = await createProject('Boardless Project');
+    await expect(
+      CardCreator.execute({ project_id: project.id, title: 'Test', description: 'Desc' })
+    ).rejects.toThrow(/has no boards associated/);
+  });
+
+  it('should throw error when board_id is not associated with the project', async () => {
+    const { project } = await createTestProjectWithBoard();
+    const orphan = await createBoard({
+      title: 'Orphan Board',
+      statuses: [{ slug: 'todo', label: 'Todo' }],
+      transitions: [],
+    });
+    await expect(
+      CardCreator.execute({
+        project_id: project.id,
+        board_id: orphan.id,
+        title: 'Test',
+        description: 'Desc',
+      })
+    ).rejects.toThrow(/is not associated with project/);
+  });
+
+  it('should throw error when status is not a board status', async () => {
+    const { project } = await createTestProjectWithBoard();
+    await expect(
+      CardCreator.execute({
+        project_id: project.id,
+        title: 'Test Card',
+        description: 'Description',
+        status: 'unknown',
+      })
+    ).rejects.toThrow(/Invalid status 'unknown' for board/);
+  });
+
   it('should throw error when project_id is missing', async () => {
     await expect(CardCreator.execute({ title: 'Test', description: 'Desc' })).rejects.toThrow(
       'project_id, title, and description are required'
@@ -125,14 +184,14 @@ describe('CardCreator Tool', () => {
   });
 
   it('should throw error when title is missing', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     await expect(
       CardCreator.execute({ project_id: project.id, description: 'Desc' })
     ).rejects.toThrow('project_id, title, and description are required');
   });
 
   it('should throw error when description is missing', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     await expect(CardCreator.execute({ project_id: project.id, title: 'Test' })).rejects.toThrow(
       'project_id, title, and description are required'
     );
@@ -145,7 +204,7 @@ describe('CardCreator Tool', () => {
   });
 
   it('should handle special characters in title', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     const result = await CardCreator.execute({
       project_id: project.id,
       title: 'Card Tést!@#$',
@@ -157,7 +216,7 @@ describe('CardCreator Tool', () => {
   });
 
   it('should return card with timestamps', async () => {
-    const project = await createTestProject();
+    const { project } = await createTestProjectWithBoard();
     const result = await CardCreator.execute({
       project_id: project.id,
       title: 'Test Card',
