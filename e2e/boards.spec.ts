@@ -46,6 +46,47 @@ test.describe('E2E - Boards', () => {
     await createForwardBoard(page, `Support ${Date.now()}`);
   });
 
+  test('status colors are picked with the swatch picker and shown when closed', async ({
+    page,
+  }) => {
+    await page.click('a:has-text("Boards")');
+    await page.click('button:has-text("New Board")');
+    const boardTitle = `Colors ${Date.now()}`;
+    await page.fill('input#board-title', boardTitle);
+
+    // Abre o picker do primeiro status e escolhe a cor #9c27b0 (4ª da paleta)
+    const firstRow = page.locator('.status-row').nth(0);
+    await firstRow.locator('.color-button').click();
+    await expect(page.locator('.color-menu')).toBeVisible();
+    await page.locator('.color-option').nth(3).click();
+    await expect(page.locator('.color-menu')).not.toBeVisible();
+    // A amostra do botão fechado exibe a cor escolhida
+    await expect(firstRow.locator('.color-button .color-swatch')).toHaveAttribute(
+      'style',
+      /rgb\(156,\s*39,\s*176\)|#9c27b0/i
+    );
+
+    // Apenas um picker aberto por vez: abrir o do segundo status fecha o primeiro
+    const secondRow = page.locator('.status-row').nth(1);
+    await secondRow.locator('.color-button').click();
+    await expect(page.locator('.color-menu')).toHaveCount(1);
+    await page.locator('.color-option').nth(4).click(); // #e91e63
+
+    await page.click('button:has-text("Create")');
+    await expect(page.locator('.modal-overlay')).not.toBeVisible();
+
+    // Os chips de status do board criado refletem as cores escolhidas
+    const boardCard = page.locator('.board-card', { hasText: boardTitle });
+    await expect(boardCard.locator('.status-chip', { hasText: 'Todo' })).toHaveAttribute(
+      'style',
+      /rgb\(156,\s*39,\s*176\)|#9c27b0/i
+    );
+    await expect(boardCard.locator('.status-chip', { hasText: 'In Progress' })).toHaveAttribute(
+      'style',
+      /rgb\(233,\s*30,\s*99\)|#e91e63/i
+    );
+  });
+
   test('cards are grouped by board and statuses follow the board transitions', async ({ page }) => {
     const boardTitle = `Support ${Date.now()}`;
     await createForwardBoard(page, boardTitle);

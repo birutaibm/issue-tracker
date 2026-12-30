@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useBoardsStore } from '@/stores/boards';
+import ColorPicker from '@/components/ColorPicker.vue';
 import type { BoardWithDefinition } from '@shared/types';
 
 interface Props {
@@ -261,16 +262,7 @@ async function handleSubmit() {
                   ↓
                 </button>
               </div>
-              <select v-model="status.color" class="status-color" :title="`Color: ${status.color}`">
-                <option
-                  v-for="color in COLOR_PALETTE"
-                  :key="color"
-                  :value="color"
-                  :style="{ backgroundColor: color }"
-                >
-                  ●
-                </option>
-              </select>
+              <ColorPicker v-model="status.color" :palette="COLOR_PALETTE" />
               <input
                 :value="status.label"
                 type="text"
@@ -483,15 +475,6 @@ async function handleSubmit() {
 .btn-remove {
   color: #d32f2f;
   font-size: 1rem;
-}
-
-.status-color {
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  width: 2.6rem;
-  padding: 0.25rem;
-  font-size: 1rem;
-  cursor: pointer;
 }
 
 .status-label {
