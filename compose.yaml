@@ -1,0 +1,10 @@
+name: issue-tracker
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - /home/rafael/issue-tracker/.data:/home/node/issue-tracker/.data
